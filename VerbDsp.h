@@ -120,6 +120,16 @@ namespace vm
         return f;
     }
 
+    // sinus d'une phase en tours (0..1), polynôme de degré 7 : erreur < 2e-4 (inaudible sur un LFO), bien plus rapide que std::sin
+    inline double fastSin (double ph)
+    {
+        ph -= std::floor (ph);
+        double x = ph < 0.5 ? ph : ph - 1.0;                  // [-0.5, 0.5)
+        x = x > 0.25 ? 0.5 - x : (x < -0.25 ? -0.5 - x : x);  // repli sur [-0.25, 0.25]
+        const double t = 2.0 * kPi * x, t2 = t * t;
+        return t * (1.0 + t2 * (-1.0 / 6.0 + t2 * (1.0 / 120.0 + t2 * (-1.0 / 5040.0))));
+    }
+
     inline double softSat (double x)                  // saturation bande douce (transparente à bas niveau)
     {
         const double h = 1.6, u = x / h;
@@ -160,12 +170,25 @@ namespace vm
     };
 
     // passe-tout de Schroeder (forme en treillis)
+    // longueur réglable en continu : quand SIZE bouge, elle glisse échantillon par échantillon (lecture linéaire),
+    // puis se cale sur un nombre entier d'échantillons (lecture exacte, sans aucune perte d'aigus)
     struct Allpass
     {
-        Delay d; int len = 1; double g = 0.5;
+        Delay d; double g = 0.5, lenF = 1.0, step = 0.0, target = 1.0; int left = 0;
+        void setLength (double L, bool snap, int steps = 16)
+        {
+            L = std::round (juce::jlimit (1.0, (double) d.m() - 3.0, L));
+            if (snap) { lenF = target = L; left = 0; step = 0; return; }
+            if (L == target) return;
+            target = L; left = steps; step = (L - lenF) / steps;
+        }
         double process (double x)
         {
-            const double z = d.at (len - 1);
+            double z;
+            if (left > 0) { lenF += step; if (--left == 0) lenF = target; }
+            const int li = (int) lenF;
+            if (lenF == (double) li) z = d.at (li - 1);
+            else z = d.linear (lenF - 1.0);
             const double v = x - g * z;
             d.push (v);
             return z + g * v;
@@ -268,7 +291,10 @@ namespace vm
                 outSignL[i] = (i & 1) == 0 ? ((i & 2) ? -1.0 : 1.0) : ((i % 3) == 0 ? 0.35 : -0.35);
                 outSignR[i] = (i & 1) == 1 ? ((i & 4) ? -1.0 : 1.0) : ((i % 3) == 1 ? 0.35 : -0.35);
                 injSign[i] = (r.next() & 1) ? 1.0 : -1.0;
-                fb[i] = 0.0; modHold[i] = 0.0;
+                fb[i] = 0.0; modHold[i] = 0.0; apY[i] = 0.0;
+                microPh[i] = r.uni(); microRate[i] = 1.1 + 1.4 * r.uni(); microA[i] = r.bi(); microB[i] = r.bi();
+                tapSgn1[i] = (r.next() & 1) ? 1.0 : -1.0; tapSgn2[i] = (r.next() & 1) ? 1.0 : -1.0;
+                tapK1[i] = 0.33 + 0.08 * (i & 3) / 3.0; tapK2[i] = 0.64 + 0.10 * ((i >> 2) & 3) / 3.0;
             }
             for (int c = 0; c < 2; ++c)
             {
@@ -306,15 +332,34 @@ namespace vm
                 tapNorm = 1.0 / std::sqrt (std::max (1e-9, e * 0.5));
             }
 
+            // montée étalée (ATTACK) : 12 prises de forme fixe, la durée suit ATTACK et SIZE en continu
+            {
+                double wsum = 0;
+                for (int k = 0; k < kSmear; ++k)
+                {
+                    const double u = (k + 0.5) / kSmear;
+                    smearK[k] = u * (0.92 + 0.16 * ((k * 7919) % 13) / 13.0);
+                    smearW[k] = std::sin (kPi * std::pow (u, 0.7));          // montée puis relâche (fondu en cloche)
+                    wsum += smearW[k] * smearW[k];
+                }
+                const double nrm = 1.0 / std::sqrt (wsum);
+                for (int k = 0; k < kSmear; ++k) smearW[k] *= nrm * ((k & 1) ? -1.0 : 1.0);
+            }
+
             // non linéaire : prises denses dans l'histoire de l'entrée
             if (S.nonlin)
             {
                 for (int c = 0; c < 2; ++c)
                     for (int k = 0; k < kNl; ++k)
                     {
-                        nl[c][k].u = (k + 0.5 + 0.9 * r.bi() * 0.5) / kNl;
+                        nl[c][k].u = juce::jlimit (0.0, 1.0, (k + 0.5 + 0.45 * r.bi()) / kNl);
                         nl[c][k].sign = (r.uni() < 0.5 ? -1.0 : 1.0) * (0.7 + 0.3 * r.uni());
                     }
+                for (int c = 0; c < 2; ++c)                 // rang aléatoire : la densité (SIZE) allume ou éteint les prises en fondu
+                {
+                    for (int k = 0; k < kNl; ++k) nl[c][k].rank = k;
+                    for (int k = kNl - 1; k > 0; --k) { const int j = (int) (r.uni() * (k + 1)); std::swap (nl[c][k].rank, nl[c][j].rank); }
+                }
             }
 
             // qualité selon l'époque
@@ -322,6 +367,8 @@ namespace vm
             if (color == c1970s) qBits = 11;
             if (color == c1980s) qBits = 13;
             if (S.dirty || S.sanct) qBits = qBits == 0 ? 10 : std::min (qBits, 9);
+            nInDiff = juce::jlimit (0, 6, S.inDiff);          // 6 diffuseurs d'entrée au plus (taille du tableau)
+            nDisp = juce::jlimit (0, 16, S.disp);
             modStep = color == c1970s ? 16 : color == c1980s ? 8 : 1;
             if (S.dirty) modStep = std::max (modStep, 32);
             cubic = color == cNow && ! S.dirty;
@@ -349,10 +396,19 @@ namespace vm
                 for (int c = 0; c < 2; ++c)
                 {
                     double acc = 0;
-                    for (int k = 0; k < nlCount; ++k)
+                    if (c == 0)
                     {
-                        const auto& t = nl[c][k];
-                        acc += hist[c].at (juce::jlimit (0, hist[c].m() - 4, (int) (t.u * nlLen))) * t.g;
+                        nlLenCur += (nlLen - nlLenCur) * lenGlide;
+                        nlMoving = std::abs (nlLen - nlLenCur) > 1.0e-3;
+                        if (! nlMoving) nlLenCur = nlLen;
+                    }
+                    for (int k = 0; k < kNl; ++k)
+                    {
+                        auto& t = nl[c][k];
+                        t.g += t.gI;
+                        if (t.g == 0.0 && t.gI == 0.0) continue;
+                        const double dd = juce::jlimit (0.0, (double) hist[c].m() - 4, t.u * nlLenCur);
+                        acc += (nlMoving ? hist[c].hermite (dd) : hist[c].at ((int) (dd + 0.5))) * t.g;
                     }
                     y[c] = acc;
                 }
@@ -369,12 +425,17 @@ namespace vm
             if (nTaps > 0)
             {
                 if (S.er == erAmbience) { erPh += erRate; if (erPh > 1.0) erPh -= 1.0; }
+                erSpanCur += (erSpan - erSpanCur) * lenGlide;
+                const bool erMoving = std::abs (erSpan - erSpanCur) > 1.0e-3;
+                if (! erMoving) erSpanCur = erSpan;
                 for (int k = 0; k < nTaps; ++k)
                 {
                     const auto& t = taps[k];
-                    double d = t.pos * erSpan;
-                    if (S.er == erAmbience) d *= 1.0 + 0.06 * std::sin (2 * kPi * (erPh + 0.37 * t.jit)) * (0.5 + 0.5 * t.jit);
-                    const double v = hist[t.ch].linear (juce::jlimit (1.0, (double) hist[t.ch].m() - 4, d));
+                    double d = t.pos * erSpanCur;
+                    if (S.er == erAmbience) d *= 1.0 + 0.06 * fastSin (erPh + 0.37 * t.jit) * (0.5 + 0.5 * t.jit);
+                    // réflexions fixes : retard entier (aucune perte d'aigus) ; Ambience (réflexions mobiles) : cubique
+                    const double dd = juce::jlimit (1.0, (double) hist[t.ch].m() - 4, d);
+                    const double v = (S.er == erAmbience || erMoving) ? hist[t.ch].hermite (dd) : hist[t.ch].at ((int) (dd + 0.5));
                     er[t.ch] += t.g * v * (1.0 - t.cross);
                     er[1 - t.ch] += t.g * v * t.cross;
                 }
@@ -390,14 +451,26 @@ namespace vm
             double inj[2];
             for (int c = 0; c < 2; ++c)
             {
-                if (smearN <= 1) inj[c] = hist[c].at (0);
+                if (c == 0)
+                {
+                    smearSpanCur += (smearSpan - smearSpanCur) * lenGlide;
+                    smearMoving = std::abs (smearSpan - smearSpanCur) > 1.0e-3;
+                    if (! smearMoving) smearSpanCur = smearSpan;
+                    smearBlend = juce::jlimit (0.0, 1.0, smearSpanCur / (0.004 * fs));      // ATTACK ~0 : injection directe, sans saut
+                }
+                const double direct = hist[c].at (0);
+                if (smearBlend <= 0.0) inj[c] = direct;
                 else
                 {
                     double acc = 0;
-                    for (int k = 0; k < smearN; ++k) acc += hist[c].at (smearD[k]) * smearW[k];
-                    inj[c] = acc;
+                    for (int k = 0; k < kSmear; ++k)
+                    {
+                        const double dd = smearSpanCur * smearK[k];
+                        acc += (smearMoving ? hist[c].hermite (dd) : hist[c].at ((int) (dd + 0.5))) * smearW[k];
+                    }
+                    inj[c] = direct + (acc - direct) * smearBlend;
                 }
-                for (int k = 0; k < S.inDiff; ++k) inj[c] = inAp[c][k].process (inj[c]);
+                for (int k = 0; k < nInDiff; ++k) inj[c] = inAp[c][k].process (inj[c]);
             }
             // un peu de réflexions dans la queue (densité initiale)
             inj[0] += er[0] * 0.3; inj[1] += er[1] * 0.3;
@@ -405,6 +478,7 @@ namespace vm
             double late[2];
             fdn (inj[0], inj[1], late);
 
+            erLevel += erLevelI; lateLevel += lateLevelI;
             outL = (er[0] * erLevel + late[0] * lateLevel) * trimG;
             outR = (er[1] * erLevel + late[1] * lateLevel) * trimG;
         }
@@ -441,11 +515,11 @@ namespace vm
                     lfoPh[i] += modRateHz * lfoRate[i] * dtMod; if (lfoPh[i] >= 1.0) lfoPh[i] -= 1.0;
                     switch (S.mod)
                     {
-                        case modChorus:   m = std::sin (2 * kPi * lfoPh[i]); break;
-                        case modEnsemble: m = 0.55 * std::sin (2 * kPi * lfoPh[i]) + 0.30 * std::sin (2 * kPi * (lfoPh[i] * 2.31 + 0.13 * i)) + 0.15 * std::sin (2 * kPi * (lfoPh[i] * 4.17 + 0.29 * i)); break;
+                        case modChorus:   m = fastSin (lfoPh[i]); break;
+                        case modEnsemble: m = 0.55 * fastSin (lfoPh[i]) + 0.30 * fastSin (lfoPh[i] * 2.31 + 0.13 * i) + 0.15 * fastSin (lfoPh[i] * 4.17 + 0.29 * i); break;
                         case modRandom:
                         {
-                            rndPh[i] += modRateHz * lfoRate[i] * 0.8 * dtMod;
+                            rndPh[i] += modRateHz * lfoRate[i] * 2.2 * dtMod;
                             if (rndPh[i] >= 1.0) { rndPh[i] -= 1.0; rndA[i] = rndB[i]; rndB[i] = jitter.bi(); }
                             const double t = 0.5 - 0.5 * std::cos (kPi * rndPh[i]);
                             m = rndA[i] + (rndB[i] - rndA[i]) * t;
@@ -454,36 +528,60 @@ namespace vm
                         case modChaotic:
                         {
                             const double tw = 0.5 - 0.5 * std::cos (kPi * wowRph);
-                            m = 0.55 * (wowA + (wowB - wowA) * tw) + 0.25 * std::sin (2 * kPi * wowPh) + 0.08 * std::sin (2 * kPi * flutPh)
-                              + 0.25 * std::sin (2 * kPi * lfoPh[i]);
+                            m = 0.55 * (wowA + (wowB - wowA) * tw) + 0.25 * fastSin (wowPh) + 0.08 * fastSin (flutPh)
+                              + 0.25 * fastSin (lfoPh[i]);
                             break;
                         }
-                        default: m = 0.25 * std::sin (2 * kPi * lfoPh[i]); break;
+                        default: m = 0.25 * fastSin (lfoPh[i]); break;
                     }
                     double md = m * modDepthSmp * lfoAmp[i];
+                    // décorrélation permanente (≈ 1 centième de demi-ton) : casse les résonances fixes de la boucle, même MOD DEPTH à 0
+                    microPh[i] += microRate[i] * dtMod;
+                    if (microPh[i] >= 1.0) { microPh[i] -= 1.0; microA[i] = microB[i]; microB[i] = jitter.bi(); }
+                    md += (microA[i] + (microB[i] - microA[i]) * (0.5 - 0.5 * fastSin (0.25 + 0.5 * microPh[i]))) * microSmp;
                     if (color == c1980s) md += jitter.bi() * 0.06;                     // modulation « sombre et bruitée »
                     if (color == c1970s) md = std::round (md * 4.0) * 0.25;            // pas de 1/4 d'échantillon
                     modHold[i] = md;
                 }
                 const double d = juce::jlimit (2.0, (double) line[i].m() - 4.0, curLen[i] + modHold[i]);
-                y[i] = cubic ? line[i].hermite (d) : line[i].linear (d);
+                if (cubic && std::abs (tgtLen[i] - curLen[i]) > 0.5)
+                {
+                    // SIZE en mouvement rapide : cubique (le passe-tout ferait des transitoires à chaque échantillon franchi) ;
+                    // l'état du passe-tout suit, pour reprendre sans saut quand la taille se pose
+                    y[i] = line[i].hermite (d); apY[i] = y[i];
+                }
+                else if (cubic)
+                {
+                    // NOW : interpolation passe-tout (Thiran 1er ordre, fraction dans [0,5 ; 1,5[) : gain exactement 1 à toutes
+                    // les fréquences, donc aucune perte d'aigus cumulée à chaque passage dans la boucle
+                    const int di = (int) (d - 0.5);
+                    const double fr = d - di, a = (1.0 - fr) / (1.0 + fr);
+                    const double v = a * line[i].at (di) + line[i].at (di + 1) - a * apY[i];
+                    apY[i] = v; y[i] = v;
+                }
+                else y[i] = line[i].linear (d);       // 1970s / 1980s / Dirty : interpolation linéaire (le grain sombre d'époque)
             }
 
-            // sortie stéréo (avant amortissement : tient la brillance du premier passage)
+            // sortie stéréo : fin de chaque ligne + deux prises internes (densité d'échos ×3, sans toucher au déclin)
             double oL = 0, oR = 0;
-            for (int i = 0; i < kLines; ++i) { oL += outSignL[i] * y[i]; oR += outSignR[i] * y[i]; }
+            for (int i = 0; i < kLines; ++i)
+            {
+                const double v = y[i] + 0.55 * tapSgn1[i] * line[i].linear (curLen[i] * tapK1[i]) + 0.45 * tapSgn2[i] * line[i].linear (curLen[i] * tapK2[i]);
+                oL += outSignL[i] * v; oR += outSignR[i] * v;
+            }
             out[0] = oL * outNorm; out[1] = oR * outNorm;
 
             // amortissement en 3 bandes + diffusion dans la boucle + dispersion
             for (int i = 0; i < kLines; ++i)
             {
                 double x = y[i];
+                gLow[i] += gLowI[i]; gMid[i] += gMidI[i]; gHigh[i] += gHighI[i];
                 lpLow[i] += (x - lpLow[i]) * cLow;
                 x = gLow[i] * lpLow[i] + gMid[i] * (x - lpLow[i]);
                 lpHigh[i] += (x - lpHigh[i]) * cHigh;
                 x = lpHigh[i] + gHigh[i] * (x - lpHigh[i]);
                 if (apG > 0.0) x = loopAp[i].process (x);
-                for (int k = 0; k < S.disp; ++k) x = disp[i][(size_t) k].process (x);
+                for (int k = 0; k < nDisp; ++k) x = disp[i][(size_t) k].process (x);
                 if (S.chaotic) x = softSat (x);
                 y[i] = x;
             }
@@ -496,6 +594,7 @@ namespace vm
                         const double a = y[j], b = y[j + h];
                         y[j] = a + b; y[j + h] = a - b;
                     }
+            injGain += injGainI;
             for (int i = 0; i < kLines; ++i)
             {
                 double v = y[i] * 0.25 + ((i & 1) == 0 ? injL : injR) * injSign[i] * injGain;
@@ -516,6 +615,7 @@ namespace vm
                 tgtLen[i] = baseLen[i] * sizeF * fs;
                 if (! ctlInit) curLen[i] = tgtLen[i];
             }
+            microSmp = 0.00018 * fs;
             lenGlide = 1.0 - std::exp (-1.0 / (0.09 * fs));
 
             // RT60 exact par bande pour chaque ligne (longueur courante)
@@ -526,12 +626,12 @@ namespace vm
             {
                 const double L = std::max (1.0, curLen[i]);
                 const double sec = L / fs;
-                gMid[i] = std::pow (10.0, -3.0 * sec / T);
-                gLow[i] = std::pow (10.0, -3.0 * sec / Tlow);
+                gMidT[i] = std::pow (10.0, -3.0 * sec / T);
+                gLowT[i] = std::pow (10.0, -3.0 * sec / Tlow);
                 // HIGH SHELF : atténuation par passage (ramenée à la longueur de la ligne) + absorption propre du mode
                 const double perPass = c.highShelf * (L / meanSmp);
                 const double air = -S.hfAir * sec * (c.highFreq < 8000.0 ? 1.0 : 8000.0 / c.highFreq);
-                gHigh[i] = std::pow (10.0, (perPass + air) / 20.0);
+                gHighT[i] = std::pow (10.0, (perPass + air) / 20.0);
             }
             cLow  = 1.0 - std::exp (-2.0 * kPi * juce::jlimit (20.0, 0.45 * fs, c.bassXover) / fs);
             cHigh = 1.0 - std::exp (-2.0 * kPi * juce::jlimit (200.0, 0.45 * fs, c.highFreq) / fs);
@@ -542,15 +642,15 @@ namespace vm
             for (int i = 0; i < kLines; ++i)
             {
                 loopAp[i].g = apG;
-                loopAp[i].len = juce::jlimit (1, loopAp[i].d.m() - 2, (int) (loopApMs[i] * 0.001 * fs * apScale));
-                for (int k = 0; k < S.disp; ++k) disp[i][(size_t) k].a = -S.dispG;
+                loopAp[i].setLength (loopApMs[i] * 0.001 * fs * apScale, ! ctlInit);
+                for (int k = 0; k < nDisp; ++k) disp[i][(size_t) k].a = -S.dispG;
             }
             const double gIn = S.inDiffMax * juce::jlimit (0.0, 1.0, c.lateDiff);
             const double gEr = 0.72 * juce::jlimit (0.0, 1.0, c.earlyDiff);
             for (int ch = 0; ch < 2; ++ch)
             {
-                for (int k = 0; k < 6; ++k) { inAp[ch][k].g = gIn * (k < 2 ? 1.0 : 0.85); inAp[ch][k].len = juce::jlimit (1, inAp[ch][k].d.m() - 2, (int) (inApMs[ch][k] * 0.001 * fs * apScale)); }
-                for (int k = 0; k < 4; ++k) { erAp[ch][k].g = gEr; erAp[ch][k].len = juce::jlimit (1, erAp[ch][k].d.m() - 2, (int) (erApMs[ch][k] * 0.001 * fs * apScale)); }
+                for (int k = 0; k < 6; ++k) { inAp[ch][k].g = gIn * (k < 2 ? 1.0 : 0.85); inAp[ch][k].setLength (inApMs[ch][k] * 0.001 * fs * apScale, ! ctlInit); }
+                for (int k = 0; k < 4; ++k) { erAp[ch][k].g = gEr; erAp[ch][k].setLength (erApMs[ch][k] * 0.001 * fs * apScale, ! ctlInit); }
             }
 
             // modulation
@@ -561,53 +661,57 @@ namespace vm
             // ATTACK : niveau des réflexions et montée de la queue
             const double a = juce::jlimit (0.0, 1.0, c.attack);
             erSpan = S.erMs * 0.001 * fs * (0.35 + 0.65 * sizeF);
+            if (! ctlInit) erSpanCur = erSpan;
             erRate = 0.27 / fs;
-            erLevel = S.erGain * (1.0 - 0.8 * a);
-            lateLevel = S.er == erAmbience ? (0.15 + 0.85 * a) : 1.0;
-            const double span = a * S.build * (0.4 + 0.6 * sizeF) * fs;
-            if (span < 8.0) smearN = 1;
-            else
-            {
-                smearN = kSmear;
-                double wsum = 0;
-                for (int k = 0; k < kSmear; ++k)
-                {
-                    const double u = (k + 0.5) / kSmear;
-                    smearD[k] = juce::jlimit (0, hist[0].m() - 4, (int) (span * u * (0.92 + 0.16 * ((k * 7919) % 13) / 13.0)));
-                    smearW[k] = std::sin (kPi * std::pow (u, 0.7));          // montée puis relâche (fondu en cloche)
-                    wsum += smearW[k] * smearW[k];
-                }
-                const double nrm = 1.0 / std::sqrt (wsum);
-                for (int k = 0; k < kSmear; ++k) smearW[k] *= nrm * ((k & 1) ? -1.0 : 1.0);
-            }
+            erLevelT = S.erGain * (1.0 - 0.8 * a);
+            lateLevelT = S.er == erAmbience ? (0.15 + 0.85 * a) : 1.0;
+            smearSpan = juce::jlimit (0.0, (double) hist[0].m() - 8.0, a * S.build * (0.4 + 0.6 * sizeF) * fs);
+            if (! ctlInit) smearSpanCur = smearSpan;
 
             // non linéaire : longueur = DECAY (0,03 à 1,6 s), densité = SIZE, enveloppe = ATTACK
             if (S.nonlin)
             {
-                nlLen = juce::jlimit (0.03, 1.6, c.decay * 0.35) * fs;
-                nlCount = juce::jlimit (12, kNl, (int) (12 + (kNl - 12) * (1.0 - 0.8 * juce::jlimit (0.0, 1.0, c.size))));
+                nlLen = juce::jlimit (0.03, 1.6, c.decay * 0.35) * fs;            // longueur du gate : glisse échantillon par échantillon
+                if (! ctlInit) nlLenCur = nlLen;
+                const double countF = 12.0 + (kNl - 12) * (1.0 - 0.8 * juce::jlimit (0.0, 1.0, c.size));
                 double e2 = 0;
                 for (int ch = 0; ch < 2; ++ch)
-                    for (int k = 0; k < nlCount; ++k)
+                    for (int k = 0; k < kNl; ++k)
                     {
                         auto& t = nl[ch][k];
-                        const double u = (k + 0.5) / nlCount;
-                        t.u = juce::jlimit (0.0, 1.0, u + (t.sign > 0 ? 0.3 : -0.3) / nlCount);
+                        const double u = t.u;
+                        const double act = juce::jlimit (0.0, 1.0, countF - t.rank);
                         double env;
                         if (a < 0.5) { const double b = a * 2.0; env = (1.0 - b) * 1.0 + b * (1.0 - u * 0.85); }    // gate plat -> déclin tronqué
                         else          { const double b = (a - 0.5) * 2.0; env = (1.0 - b) * (1.0 - u * 0.85) + b * (0.08 + 0.92 * u * u); }  // -> reverse
                         if (u > 0.94) env *= (1.0 - u) / 0.06;             // fin du gate sans clic
-                        t.g = env * t.sign;
-                        e2 += t.g * t.g;
+                        t.gT = env * t.sign * act;
+                        e2 += t.gT * t.gT;
                     }
                 const double nrm = 1.0 / std::sqrt (std::max (1e-9, e2 * 0.5));
-                for (int ch = 0; ch < 2; ++ch) for (int k = 0; k < nlCount; ++k) nl[ch][k].g *= nrm;
+                for (int ch = 0; ch < 2; ++ch)
+                    for (int k = 0; k < kNl; ++k)
+                    {
+                        auto& t = nl[ch][k];
+                        t.gT *= nrm;
+                        if (! ctlInit) { t.g = t.gT; t.gI = 0.0; }
+                        else t.gI = (t.gT - t.g) / 16.0;           // rampe sur les 16 échantillons suivants
+                    }
             }
 
             // niveaux : énergie d'injection compensée (le niveau du wet suit à peu près le DECAY, sans exploser)
-            double gm = 0; for (int i = 0; i < kLines; ++i) gm += gMid[i] * gMid[i]; gm /= kLines;
-            injGain = 0.5 * std::sqrt (std::max (0.02, 1.0 - gm)) * std::pow (std::max (0.1, T), 0.25);
-            outNorm = 0.5;
+            double gm = 0; for (int i = 0; i < kLines; ++i) gm += gMidT[i] * gMidT[i]; gm /= kLines;
+            injGainT = 0.5 * std::sqrt (std::max (0.02, 1.0 - gm)) * std::pow (std::max (0.1, T), 0.25);
+            // tous les gains glissent en rampe sur les 16 échantillons suivants : DECAY, ATTACK et SIZE s'automatisent sans paliers
+            const double inv = 1.0 / 16.0;
+            for (int i = 0; i < kLines; ++i)
+            {
+                if (! ctlInit) { gLow[i] = gLowT[i]; gMid[i] = gMidT[i]; gHigh[i] = gHighT[i]; }
+                gLowI[i] = (gLowT[i] - gLow[i]) * inv; gMidI[i] = (gMidT[i] - gMid[i]) * inv; gHighI[i] = (gHighT[i] - gHigh[i]) * inv;
+            }
+            if (! ctlInit) { injGain = injGainT; erLevel = erLevelT; lateLevel = lateLevelT; }
+            injGainI = (injGainT - injGain) * inv; erLevelI = (erLevelT - erLevel) * inv; lateLevelI = (lateLevelT - lateLevel) * inv;
+            outNorm = 0.5 / std::sqrt (1.0 + 0.55 * 0.55 + 0.45 * 0.45);
             trimG = std::pow (10.0, (S.trim - 3.0) / 20.0);
             ctlInit = true;
         }
@@ -624,12 +728,17 @@ namespace vm
         double loopApMs[kLines] {}, baseLen[kLines] {}, tgtLen[kLines] {}, curLen[kLines] {};
         double gLow[kLines] {}, gMid[kLines] {}, gHigh[kLines] {}, lpLow[kLines] {}, lpHigh[kLines] {};
         double lfoPh[kLines] {}, lfoRate[kLines] {}, lfoAmp[kLines] {}, rndA[kLines] {}, rndB[kLines] {}, rndPh[kLines] {};
-        double outSignL[kLines] {}, outSignR[kLines] {}, injSign[kLines] {}, fb[kLines] {}, modHold[kLines] {};
+        double outSignL[kLines] {}, outSignR[kLines] {}, injSign[kLines] {}, fb[kLines] {}, modHold[kLines] {}, apY[kLines] {};
+        double microPh[kLines] {}, microRate[kLines] {}, microA[kLines] {}, microB[kLines] {}, tapSgn1[kLines] {}, tapSgn2[kLines] {};
+        double tapK1[kLines] {}, tapK2[kLines] {};
+        double microSmp = 5.0;
         double meanLen = 0.05, lenGlide = 0.001, cLow = 0.05, cHigh = 0.5, apG = 0.5;
         double modRateHz = 0.5, modDepthSmp = 10, wowRate = 1, flutRate = 6, wowPh = 0, flutPh = 0, wowRph = 0, wowA = 0, wowB = 0;
-        double injGain = 0.3, outNorm = 0.5, trimG = 1.0;
+        double injGain = 0.3, injGainT = 0.3, injGainI = 0, outNorm = 0.5, trimG = 1.0;
+        double gLowT[kLines] {}, gMidT[kLines] {}, gHighT[kLines] {}, gLowI[kLines] {}, gMidI[kLines] {}, gHighI[kLines] {};
+        double erLevelT = 0.5, lateLevelT = 1.0, erLevelI = 0, lateLevelI = 0;
         int qBits = 0;
-        int modStep = 1, modCount = 0, subCount = 0;
+        int modStep = 1, modCount = 0, subCount = 0, nInDiff = 4, nDisp = 0;
         bool cubic = true;
         Rng jitter;
 
@@ -640,17 +749,17 @@ namespace vm
         struct Tap { int ch = 0; double pos = 0, g = 0, jit = 0, cross = 0; };
         Tap taps[64];
         int nTaps = 0;
-        double tapNorm = 1.0, erSpan = 1000, erRate = 0, erPh = 0, erLevel = 0.5, lateLevel = 1.0;
+        double tapNorm = 1.0, erSpan = 1000, erSpanCur = 1000, erRate = 0, erPh = 0, erLevel = 0.5, lateLevel = 1.0;
 
         static constexpr int kSmear = 12;
-        int smearN = 1, smearD[kSmear] {};
-        double smearW[kSmear] {};
+        double smearW[kSmear] {}, smearK[kSmear] {}, smearSpan = 0, smearSpanCur = 0, smearBlend = 0;
+        bool smearMoving = false;
 
         static constexpr int kNl = 96;
-        struct NlTap { double u = 0, g = 0, sign = 1; };
+        struct NlTap { double u = 0, g = 0, gT = 0, gI = 0, sign = 1; int rank = 0; };
         NlTap nl[2][kNl];
-        int nlCount = 48;
-        double nlLen = 10000;
+        double nlLen = 10000, nlLenCur = 10000;
+        bool nlMoving = false;
     };
 
     //==========================================================================
