@@ -189,7 +189,7 @@ f.append(table([["Mode", "Inspiré de", "Caractère"],
 f.append(KeepTogether([P("Les trois couleurs d'époque", "h2"), img(eras, W), Spacer(1, 2 * mm), table([["Couleur", "Ce qui change"],
       ["1970s", "Le cœur tourne à fréquence réduite (environ 22 à 24 kHz) avec des filtres elliptiques : bande passante de 10 kHz, comme les premières reverbs numériques. Modulation à pas grossier, interpolation linéaire, calcul en virgule fixe d'environ 11 bits à gain variable. Au-dessus de 11 kHz, il reste environ 40 dB de moins qu'en NOW."],
       ["1980s", "Pleine bande, mais la modulation reste sombre et bruitée (pas de 8 échantillons, légère gigue), interpolation linéaire, calcul 13 bits à gain variable : le grain des machines des années 80."],
-      ["NOW", "Pleine bande, double précision, interpolation cubique, modulation propre à chaque échantillon : le son le plus net."]],
+      ["NOW", "Pleine bande, double précision, interpolation passe-tout des lignes (gain exactement 1 : les aigus ne s'usent pas à chaque passage dans la boucle, le déclin à 12 kHz est le même qu'à 1 kHz), modulation propre à chaque échantillon : le son le plus net."]],
       [20 * mm, W - 20 * mm]),
       P("La réduction de bits garde 11 ou 13 bits de mantisse : elle donne du grain sans raccourcir la queue ni faire « tourner en rond » le signal. Le temps de déclin reste le même dans les trois couleurs, et le niveau varie de moins de 0,5 dB.", "small")]))
 
@@ -275,12 +275,12 @@ f += bullets(["En mixage, placez Lascaux sur une piste d'envoi (bus) avec <b>MIX
 # ---------- 10. Caractéristiques ----------
 f.append(KeepTogether([P("10. Caractéristiques techniques", "h1"), table([
     ["Format", "VST3 (Windows 64 bits, macOS universel), entrée mono ou stéréo, sortie stéréo, latence nulle"],
-    ["Moteur", "Réseau de 16 lignes à retard en rétroaction, matrice de Hadamard orthonormée, lignes modulées, amortissement 3 bandes calculé pour le RT60 exact, passe-tout de diffusion et dispersion dans la boucle"],
+    ["Moteur", "Réseau de 16 lignes à retard en rétroaction, matrice de Hadamard orthonormée, lignes modulées à interpolation passe-tout, amortissement 3 bandes calculé pour le RT60 exact, passe-tout de diffusion et dispersion dans la boucle, 3 prises de sortie par ligne (densité d'échos x3), décorrélation permanente contre les résonances métalliques ; tous les réglages glissent sans palier (automation sans grésillement)"],
     ["Modes", "29 : 20 VINTAGE et 9 STUDIO LEGENDS ; changement sans coupure (la queue de l'ancien mode s'efface en 1,2 s)"],
-    ["Couleurs", "1970s (cœur à ~22-24 kHz, bande 10 kHz, 11 bits), 1980s (pleine bande, modulation sombre, 13 bits), NOW (double précision, interpolation cubique)"],
+    ["Couleurs", "1970s (cœur à ~22-24 kHz, bande 10 kHz, 11 bits), 1980s (pleine bande, modulation sombre, 13 bits), NOW (double précision, interpolation passe-tout)"],
     ["Réglages", "DECAY 0,1 à 100 s, PREDELAY 0 à 500 ms, SIZE, ATTACK, EARLY / LATE DIFF, MOD RATE 0,01 à 10 Hz, MOD DEPTH, LOW CUT / HIGH CUT 12 dB/oct, BASS MULT 0,25x à 4x, BASS XOVER, HIGH SHELF, HIGH FREQ, WIDTH 0 à 150 %, MIX à puissance constante"],
-    ["Mesures", "RT60 à 2,0 s demandées : 2,0 à 2,2 s dans tous les modes et couleurs ; niveau de la reverb (MIX 100 %) entre −5 et −8 dB du signal d'entrée selon le mode ; stable à DECAY 100 s et BASS 4x"],
-    ["Processeur", "Environ 2,5 % d'un cœur à 48 kHz (1,4 % en 1970s)"],
+    ["Mesures", "RT60 à 2,0 s demandées : 2,0 à 2,2 s dans tous les modes et couleurs, identique de 1 à 12 kHz quand l'amortissement est à zéro ; bruit ajouté au repos 83 à 103 dB sous le signal, 66 à 80 dB pendant une automation de SIZE ; niveau de la reverb (MIX 100 %) entre −5 et −8 dB du signal d'entrée selon le mode ; stable à DECAY 100 s et BASS 4x"],
+    ["Processeur", "Environ 3 % d'un cœur à 48 kHz (1,6 % en 1970s) ; aucune allocation ni calcul lourd dans le thread audio"],
     ["MIDI", "MIDI Learn sur tous les réglages, aucun CC par défaut"],
     ["Fenêtre", "60 / 75 / 100 %, jusqu'à 150 %, jamais sous 60 % ; anti-gel v2 sous Windows"]],
     [30 * mm, W - 30 * mm], header=False)]))

@@ -107,7 +107,7 @@ void LascauxProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     for (auto& e : eng) { e.prepare (sr); e.configure (m, c); e.setControls (currentControls()); }
     active = 0; oldGain = 0.0; pendingMode = pendingColor = -1;
     preBuf.setSize (2, (int) (0.52 * sr) + maxBlock + 8); preBuf.clear(); prePos = 0;
-    sPre = pPre->load() * 0.001 * sr; sMix = pMix->load() * 0.01; sWidth = pWidth->load() * 0.01;
+    sPre = std::round (pPre->load() * 0.001 * sr); sMix = pMix->load() * 0.01; sWidth = pWidth->load() * 0.01;
     sLo = pLoCut->load(); sHi = pHiCut->load();
     for (int ch = 0; ch < 2; ++ch) { loF[ch].reset(); hiF[ch].reset(); loF[ch].set (sLo, sr); hiF[ch].set (sHi, sr); }
 }
@@ -167,7 +167,7 @@ void LascauxProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& mid
     float* outR = buffer.getWritePointer (numOut > 1 ? 1 : 0);
 
     const double aS = 1.0 - std::exp (-1.0 / (0.03 * sr)), aP = 1.0 - std::exp (-1.0 / (0.12 * sr));
-    const double preT = pPre->load() * 0.001 * sr, mixT = pMix->load() * 0.01, widthT = pWidth->load() * 0.01;
+    const double preT = std::round (pPre->load() * 0.001 * sr), mixT = pMix->load() * 0.01, widthT = pWidth->load() * 0.01;
     const double loT = pLoCut->load(), hiT = pHiCut->load();
     const bool loOn = loT > 10.05, hiOn = hiT < 19900.0;
     const int P = preBuf.getNumSamples();
@@ -189,11 +189,25 @@ void LascauxProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& mid
         double pl = xl, pr = xr;
         if (sPre > 0.01)
         {
-            const double rp = prePos - sPre + P;
-            const int i0 = (int) rp; const double f = rp - i0;
-            const int a = i0 % P, b = (i0 + 1) % P;
-            pl = preBuf.getSample (0, a) + (preBuf.getSample (0, b) - preBuf.getSample (0, a)) * f;
-            pr = preBuf.getSample (1, a) + (preBuf.getSample (1, b) - preBuf.getSample (1, a)) * f;
+            // cible entière (pré-délai réglé = retard entier exact, aucune perte d'aigus) ; pendant le glissement : cubique
+            if (std::abs (preT - sPre) < 0.002) sPre = preT;
+            const int ip = (int) sPre; const double f = sPre - ip;
+            if (f < 1.0e-9)
+            {
+                const int a = (prePos - ip + P) % P;
+                pl = preBuf.getSample (0, a); pr = preBuf.getSample (1, a);
+            }
+            else
+            {
+                auto at = [&] (int ch, int k) { return (double) preBuf.getSample (ch, ((prePos - k) % P + P) % P); };
+                auto herm = [&] (int ch)
+                {
+                    const double xm = at (ch, ip - 1), x0 = at (ch, ip), x1 = at (ch, ip + 1), x2 = at (ch, ip + 2);
+                    const double c1 = 0.5 * (x1 - xm), c2 = xm - 2.5 * x0 + 2.0 * x1 - 0.5 * x2, c3 = 0.5 * (x2 - xm) + 1.5 * (x0 - x1);
+                    return ((c3 * f + c2) * f + c1) * f + x0;
+                };
+                pl = herm (0); pr = herm (1);
+            }
         }
         prePos = (prePos + 1) % P;
 
@@ -223,8 +237,8 @@ void LascauxProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& mid
         // MIX à puissance constante
         const double gW = std::sin (0.5 * kPiD * sMix), gD = std::cos (0.5 * kPiD * sMix);
         const double yl = xl * gD + wl * gW, yr = xr * gD + wr * gW;
-        outL[i] = (float) yl;
-        if (numOut > 1) outR[i] = (float) yr;
+        if (numOut > 1) { outL[i] = (float) yl; outR[i] = (float) yr; }
+        else outL[i] = (float) (0.5 * (yl + yr));                 // sortie mono : somme des deux canaux de la reverb
 
         wetSum += 0.5 * (wl * wl + wr * wr);
         scope[sw] = (float) (0.5 * (wl + wr));
