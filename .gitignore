@@ -1,0 +1,4 @@
+build/
+build*/
+tools/*/build/
+docs/notice_tmp/
