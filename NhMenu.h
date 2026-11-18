@@ -1,14 +1,14 @@
 #pragma once
 #include <juce_gui_basics/juce_gui_basics.h>
 
-// Menus clic droit de PreMix : même design que les menus d'Octopus (fond sombre arrondi, icônes,
-// coche bleue, chevron des sous-menus, en-tête à pastille). Toujours ouverts là où on clique.
-namespace VmMenu
+// Menus clic droit de Timeless : même design que les menus d'Octopus (fond sombre arrondi, icônes,
+// coche rouge, chevron des sous-menus, en-tête à pastille). Toujours ouverts là où on clique.
+namespace NhMenu
 {
     using namespace juce;
 
     const Colour kBg (0xff13171d), kBorder (0xff262c36), kHover (0xff1c222b), kSep (0xff20252e),
-                 kText (0xffeef1f5), kDim (0xff8d96a4), kFaint (0xff3a414d), kAccent (0xff4fc3f7);
+                 kText (0xffeef1f5), kDim (0xff8d96a4), kFaint (0xff3a414d), kAccent (0xffffa040);
 
     struct Fonts { Typeface::Ptr reg, med, bold; };
     inline Font fnt (const Typeface::Ptr& tf, float h) { return Font (FontOptions (tf).withHeight (h)); }
@@ -34,6 +34,13 @@ namespace VmMenu
         if (s.startsWith ("enable") || s.startsWith ("bypass") || s.startsWith ("power")) return icoBypass;
         if (s.startsWith ("delete") || s.startsWith ("remove")) return icoRemove;
         if (s.startsWith ("add") || s.startsWith ("new")) return icoAdd;
+        if (s.startsWith ("style")) return icoShape;
+        if (s.startsWith ("loudness") || s.startsWith ("target") || s.startsWith ("match")) return icoAnalyzer;
+        if (s.startsWith ("oversampling")) return icoSlope;
+        if (s.startsWith ("dither") || s.startsWith ("noise")) return icoRange;
+        if (s.startsWith ("multiband") || s.startsWith ("crossover")) return icoEq;
+        if (s.startsWith ("true peak") || s.startsWith ("dc ")) return icoRange;
+        if (s.startsWith ("unity") || s.startsWith ("delta")) return icoStereo;
         return icoNone;
     }
 

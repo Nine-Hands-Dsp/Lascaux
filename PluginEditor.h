@@ -1,26 +1,35 @@
 #pragma once
 #include <juce_gui_extra/juce_gui_extra.h>
 #include "PluginProcessor.h"
-#include "VmMenu.h"
+#include "NhMenu.h"
 #include "WindowMinSize.h"
 #include "NhRackKnob.h"
 
 class LascauxEditor;
 
-namespace VmUi
+namespace LxUi
 {
     using namespace juce;
-    // repère de dessin : rack de 1600 x 500 unités (même format que PreMix / CompMix / LMix)
-    constexpr float kRefW = 1600.0f, kRackH = 500.0f;
-    constexpr float kDefaultScale = 0.6f, kMaxScale = 1.5f;   // fenêtre par défaut annoncée « 60 % », jusqu'à 150 %
+    constexpr int kW = 960, kH = 540;            // taille par défaut, annoncée « 60 % » (même gabarit que Timeless)
+    constexpr int kMaxW = 2400, kMaxH = 1350;    // 150 % (100 % = 1600 x 900)
 
-    //------------------------------------------------------------------ potard de la série rack (alu anodisé, anneau lumineux)
+    // thème Graphite (famille Timeless / QMix / LMix), accent violet ; les graphes prennent la teinte de l'époque
+    namespace col
+    {
+        const Colour bg (0xff0c0f13), panelTop (0xff12161c), panelBottom (0xff0d1014), panelBorder (0xff1f2630), screen (0xff06080b),
+                     screenBorder (0xff1f2630), grid (0xff141a21), label (0xff5d6675), text (0xffe9eef4), dim (0xff8d96a4),
+                     accent (0xffa78bfa), accentHi (0xffcdbfff), chipOn (0xff1c1530), face (0xff050608), pillBorder (0xff2a313b), segBg (0xff0a0d10),
+                     segBorder (0xff2a313b), green (0xff3fbf9f), amber (0xffe8c45a), cool (0xff7fb2ff),
+                     ink70s (0xffffb257), ink80s (0xff5fe6c4), inkNow (0xffb9a3ff);
+    }
+
+    //------------------------------------------------------------------ potard (même construction que Timeless)
     class Knob : public Component
     {
     public:
-        Knob (LascauxEditor& e, bool bigKnob);
+        Knob (LascauxEditor& e, String labelText);
         ~Knob() override;
-        void attach (RangedAudioParameter* p);
+        void attach (RangedAudioParameter* p, bool bipolar);
         void paint (Graphics&) override;
         void mouseDown (const MouseEvent&) override;
         void mouseDrag (const MouseEvent&) override;
@@ -31,13 +40,18 @@ namespace VmUi
         Point<float> centre() const;
         float ringRadius() const;
         String valueText() const;
+        Rectangle<float> labelBox() const;
         float pillFont() const;
         float pillAlpha() const;
         void touchPill();
         nhrack::PillOverlay::Pill pill() const;
+        float ringScale = 1.0f;
+        Colour colour { col::accent };
         RangedAudioParameter* param = nullptr;
-        bool big = false, bipolar = false;
-        Colour colour { 0xffa78bfa };
+        String label;
+        bool bipolar = false;
+        float valueFont = 7.8f;
+        std::function<String (float)> format;
     private:
         LascauxEditor& ed;
         std::unique_ptr<ParameterAttachment> att;
@@ -47,7 +61,101 @@ namespace VmUi
         double lastActive = -100.0;
         float lastNorm = -1.0f;
         bool dragging = false;
-        static float angleOf (float v) { return MathConstants<float>::pi * (-0.75f + 1.5f * v); }
+        float angleOf (float v) const;
+    };
+
+    //------------------------------------------------------------------ liste des modes (deux familles en onglets)
+    class ModeList : public Component
+    {
+    public:
+        explicit ModeList (LascauxEditor& e);
+        void paint (Graphics&) override;
+        void mouseDown (const MouseEvent&) override;
+        void mouseMove (const MouseEvent&) override;
+        void mouseExit (const MouseEvent&) override;
+        Rectangle<float> rowRect (int idxInFamily) const;
+        Rectangle<float> tabRect (int f) const;
+        void followCurrent();
+        int tab = 0;
+    private:
+        LascauxEditor& ed;
+        int hover = -1, shownMode = -1;
+        std::vector<int> modesOf (int f) const;
+    };
+
+    //------------------------------------------------------------------ réponse impulsionnelle calculée en arrière-plan (moteur réel à 12 kHz)
+    class IrWorker : public Thread
+    {
+    public:
+        IrWorker();
+        ~IrWorker() override;
+        void request (int mode, int color, const vm::Controls& c, double preMs);
+        void run() override;
+        struct Result { std::vector<float> peakDb, rmsDb; double spanS = 1.0, preS = 0.0, rt60 = 0.0; int mode = 0; };
+        bool fetch (Result& out);
+    private:
+        CriticalSection lock;
+        bool pending = false, ready = false;
+        int rqMode = 0, rqColor = 2; vm::Controls rqC; double rqPre = 0.0;
+        Result res;
+        vm::Engine eng;
+    };
+
+    //------------------------------------------------------------------ écran : fiche du mode, carte du déclin, déclin selon la fréquence, spectre
+    class Screen : public Component
+    {
+    public:
+        explicit Screen (LascauxEditor& e);
+        void paint (Graphics&) override;
+        void mouseDown (const MouseEvent&) override;
+        void mouseDrag (const MouseEvent&) override;
+        void mouseUp (const MouseEvent&) override;
+        void mouseMove (const MouseEvent&) override;
+        void mouseExit (const MouseEvent&) override;
+        void mouseDoubleClick (const MouseEvent&) override;
+        void mouseWheelMove (const MouseEvent&, const MouseWheelDetails&) override;
+        void tick();
+        void invalidate() { dirty = true; }
+        Rectangle<float> mapArea() const;
+        Rectangle<float> toneArea() const;
+        Rectangle<float> specArea() const;
+        double measuredRt60 = 0.0;
+        IrWorker::Result ir;
+    private:
+        LascauxEditor& ed;
+        IrWorker worker;
+        bool dirty = true;
+        int hoverHandle = -1, dragHandle = -1;
+        float toneTop = 10.0f, toneBot = 0.15f;
+        // analyseur
+        dsp::FFT fft { 12 };
+        std::vector<float> fftBuf, specDb;
+        int lastScopeWrite = -1;
+        Rectangle<float> tonePlot() const;
+        float xOfHz (float hz) const;
+        float hzOfX (float x) const;
+        float yOfSec (float sec) const;
+        float secOfY (float y) const;
+        Point<float> handlePos (int h) const;
+        int hitHandle (Point<float> p) const;
+        void paintMap (Graphics&);
+        void paintTone (Graphics&);
+        void paintSpectrum (Graphics&);
+    };
+
+    //------------------------------------------------------------------ vumètres, déclin mesuré, CLEAR
+    class Meters : public Component
+    {
+    public:
+        explicit Meters (LascauxEditor& e);
+        void paint (Graphics&) override;
+        void mouseDown (const MouseEvent&) override;
+        void tick();
+        Rectangle<float> clearRect() const;
+    private:
+        LascauxEditor& ed;
+        float lvIn[2] { -90, -90 }, lvOut[2] { -90, -90 }, lvWet = -90, hold[5] { -90, -90, -90, -90, -90 }; double holdT[5] {};
+        float clearFlash = 0.0f;
     };
 }
 
@@ -60,76 +168,46 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
     void mouseDown (const juce::MouseEvent&) override;
-    void mouseDrag (const juce::MouseEvent&) override;
-    void mouseUp (const juce::MouseEvent&) override;
     void mouseMove (const juce::MouseEvent&) override;
-    void mouseDoubleClick (const juce::MouseEvent&) override;
-    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     void parentHierarchyChanged() override;
     void visibilityChanged() override;
 
     LascauxProcessor& proc;
-    VmMenu::Fonts fonts;
-    VmMenu::MenuLnf menuLnf;
-    juce::Font font (int weight, float h) const;   // 0 regular, 1 medium, 2 bold
-    float sc() const { return (float) getWidth() / VmUi::kRefW; }
+    NhMenu::Fonts fonts;
+    NhMenu::MenuLnf menuLnf;
+    juce::Typeface::Ptr mono;
+    juce::Font font (int weight, float h) const;   // 0 regular, 1 medium, 2 bold, 3 chiffres
+    float sc() const { return (float) getWidth() / (float) LxUi::kW; }
     float glow() const { return 0.25f * (float) (juce::jlimit (0, 3, proc.glowIdx.load()) + 1); }
+    juce::Colour ink() const;                      // teinte de l'époque (graphes de l'écran)
 
     void showStatus (const juce::String& s);
     void showMainMenu();
-    void showParamMidiMenu (juce::RangedAudioParameter* p);
-    juce::PopupMenu buildContextMenu();
-    void handleMainMenu (int r);
+    void showParamMidiMenu (juce::RangedAudioParameter* p, const juce::String& title);
+    void showModeMenu();
+    void showColorMenu();
+    juce::PopupMenu::Options menuAt() const;
     void askRepaint (juce::Rectangle<int> r);
-    juce::Rectangle<float> R (float x, float y, float w, float h) const { const float s = sc(); return { x * s, y * s, w * s, h * s }; }
+    bool toggleParam (const char* id);
+    void selectMode (int m);
+    void requestClear();
 
+    LxUi::ModeList modes;
+    LxUi::Screen screen;
+    LxUi::Meters meters;
     nhrack::PillOverlay pills;
-    VmUi::Knob decayKnob, mixKnob, preKnob, sizeKnob, attackKnob, earlyKnob, lateKnob, rateKnob, depthKnob, widthKnob, loKnob, hiKnob;
+    LxUi::Knob decayKnob, mixKnob, widthKnob, preKnob, sizeKnob, attackKnob, earlyKnob, lateKnob, rateKnob, depthKnob, loKnob, hiKnob;
 
 private:
-    friend int main();                         // outil de captures (tools/render)
+    friend int main();                       // outil de captures (tools/render)
     void timerCallback() override;
-    void applySize (float scale);
     void setScaleIndex (int idx);
     void useSoftwareRenderer();
     void trackHostWindow();
     void prevNextPreset (int dir);
-    void prevNextMode (int dir);
     void savePreset();
     void loadPreset();
-    void setChoice (const char* id, int index);
-    void showModeMenu();
-    juce::Colour ink() const;                  // teinte de l'écran selon la couleur d'époque
 
-    // façade
-    void paintRack (juce::Graphics&);
-    void paintScale (juce::Graphics&, juce::Point<float> c, float r, int ticks, const juce::StringArray& labels, int labelEvery);
-    void paintSeg (juce::Graphics&, float cx, float y, const juce::StringArray& opts, int sel, const juce::String& label, float w);
-    void paintScreen (juce::Graphics&);
-    void paintModePill (juce::Graphics&);
-
-    // écran : courbe de déclin (RT60 selon la fréquence), poignées, analyseur
-    juce::Rectangle<float> screenRect() const { return R (600, 116, 400, 222); }
-    juce::Rectangle<float> graphRect() const  { return R (618, 156, 364, 140); }
-    float xOfHz (float hz) const;
-    float hzOfX (float x) const;
-    float yOfSec (float sec) const;
-    float secOfY (float y) const;
-    void  updateGraphRange();
-    juce::Point<float> handlePos (int h) const;
-    int   hitHandle (juce::Point<float> p) const;
-    float graphTop = 10.0f, graphBot = 0.25f;
-
-    juce::Rectangle<float> pill() const       { return R (600, 31, 400, 38); }
-    juce::Rectangle<float> pillPrev() const   { return R (600, 31, 34, 38); }
-    juce::Rectangle<float> pillNext() const   { return R (966, 31, 34, 38); }
-    juce::Rectangle<float> modeRect() const   { return R (600, 356, 400, 36); }
-    juce::Rectangle<float> modePrev() const   { return R (600, 356, 40, 36); }
-    juce::Rectangle<float> modeNext() const   { return R (960, 356, 40, 36); }
-    juce::Rectangle<float> segRect (float cx, float y, int n, float w, int i) const { return R (cx - w * n * 0.5f + w * i, y, w, 30); }
-    static constexpr float kColorCx = 800.0f, kColorY = 432.0f, kColorW = 92.0f;
-
-    juce::Image brushed;
     std::unique_ptr<juce::Drawable> logo;
     wiga::WindowMinSize hostLock;
     void* lastPeer = nullptr;
@@ -139,15 +217,12 @@ private:
     juce::String status;
     double statusTime = -10.0;
     float statusAlpha = 0.0f;
-    int hoverZone = 0, hoverHandle = -1, dragHandle = -1;
-    float scaleNow = VmUi::kDefaultScale;
-
-    // analyseur de la réverbération (FFT 4096, lissée)
-    juce::dsp::FFT fft { 12 };
-    std::vector<float> fftBuf, specDb;
-    int lastScopeWrite = -1;
-
-    std::vector<float> lastParamValues;
+    juce::Rectangle<float> pill() const, pillPrev() const, pillNext() const, powerRect() const;
+    juce::Rectangle<float> colorChip (int i) const, outChip (int i) const;
+    int hoverZone = 0;
+    std::vector<float> lastVals;
+    float powerGlow = 1.0f;
+    float wetRestore = 35.0f, widthRestore = 100.0f;
     int lastGlow = -1;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (LascauxEditor)

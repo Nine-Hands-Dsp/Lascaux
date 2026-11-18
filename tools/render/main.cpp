@@ -112,8 +112,8 @@ int main()
     feed (p, 3.0, fs, 0.4f, true);
     {
         std::unique_ptr<LascauxEditor> ed (dynamic_cast<LascauxEditor*> (p.createEditor()));
-        ed->setSize (1600, 500);
-        for (int k = 0; k < 40; ++k) { feed (p, 0.04, fs, 0.4f, true); ed->timerCallback(); }
+        ed->setSize (1600, 900);
+        for (int k = 0; k < 40; ++k) { feed (p, 0.04, fs, 0.4f, true); ed->timerCallback(); Thread::sleep (12); }
         ed->statusAlpha = 0.0f;
         snap (*ed, "Lascaux_apercu.png", 1.0f);
         snap (*ed, "Lascaux_apercu_x2.png", 2.0f);
@@ -121,11 +121,11 @@ int main()
         snap (*ed, "Lascaux_status_x2.png", 2.0f);
         ed->statusAlpha = 0.0f; ed->statusTime = -10;
         p.setParam ("color", 0); p.setParam ("mode", 20); p.setParam ("decay", 1.8f); p.setParam ("lowcut", 180);
-        for (int k = 0; k < 40; ++k) { feed (p, 0.04, fs, 0.4f, true); ed->timerCallback(); }
+        for (int k = 0; k < 40; ++k) { feed (p, 0.04, fs, 0.4f, true); ed->timerCallback(); Thread::sleep (12); }
         ed->statusAlpha = 0.0f; ed->statusTime = -10;
         snap (*ed, "Lascaux_apercu_1970s.png", 1.0f);
         p.setParam ("color", 2); p.setParam ("mode", 26); p.setParam ("decay", 2.9f);
-        for (int k = 0; k < 40; ++k) { feed (p, 0.04, fs, 0.4f, true); ed->timerCallback(); }
+        for (int k = 0; k < 40; ++k) { feed (p, 0.04, fs, 0.4f, true); ed->timerCallback(); Thread::sleep (12); }
         ed->statusAlpha = 0.0f; ed->statusTime = -10;
         snap (*ed, "Lascaux_apercu_now.png", 1.0f);
     }

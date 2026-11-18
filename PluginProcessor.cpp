@@ -55,6 +55,7 @@ AudioProcessorValueTreeState::ParameterLayout LascauxProcessor::createLayout()
     add (std::make_unique<F> (ParameterID { "width", 1 }, "Width", NormalisableRange<float> (0.0f, 150.0f, 0.01f), 100.0f, A().withStringFromValueFunction (pct)));
     add (std::make_unique<AudioParameterChoice> (ParameterID { "mode", 1 }, "Mode", modes, 0));
     add (std::make_unique<AudioParameterChoice> (ParameterID { "color", 1 }, "Color", StringArray { "1970s", "1980s", "NOW" }, 1));
+    add (std::make_unique<AudioParameterBool> (ParameterID { "power", 1 }, "Power", true));
     return l;
 }
 
@@ -68,7 +69,7 @@ LascauxProcessor::LascauxProcessor()
     pMix = P ("mix"); pPre = P ("predelay"); pDecay = P ("decay"); pSize = P ("size"); pAttack = P ("attack");
     pEarly = P ("earlydiff"); pLate = P ("latediff"); pRate = P ("modrate"); pDepth = P ("moddepth");
     pHiCut = P ("highcut"); pLoCut = P ("lowcut"); pBassMult = P ("bassmult"); pBassX = P ("bassxover");
-    pHiShelf = P ("highshelf"); pHiFreq = P ("highfreq"); pWidth = P ("width"); pMode = P ("mode"); pColor = P ("color");
+    pHiShelf = P ("highshelf"); pHiFreq = P ("highfreq"); pWidth = P ("width"); pMode = P ("mode"); pColor = P ("color"); pPower = P ("power");
     for (int i = 0; i < 128; ++i) { ccMap[i] = -1; ccMin[i] = 127; ccMax[i] = 0; }
     for (int i = 0; i < kMaxParams; ++i) { pendingValue[i] = 0.0f; pendingSet[i] = false; }
     jassert (getParameters().size() <= kMaxParams);
@@ -109,6 +110,7 @@ void LascauxProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     preBuf.setSize (2, (int) (0.52 * sr) + maxBlock + 8); preBuf.clear(); prePos = 0;
     sPre = std::round (pPre->load() * 0.001 * sr); sMix = pMix->load() * 0.01; sWidth = pWidth->load() * 0.01;
     sLo = pLoCut->load(); sHi = pHiCut->load();
+    sPow = pPower->load() > 0.5f ? 1.0 : 0.0; clearGain = 1.0; clearState = 0;
     for (int ch = 0; ch < 2; ++ch) { loF[ch].reset(); hiF[ch].reset(); loF[ch].set (sLo, sr); hiF[ch].set (sHi, sr); }
 }
 
@@ -158,6 +160,8 @@ void LascauxProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& mid
             else oldStep = jmax (oldStep, 1.0 / (0.03 * sr));       // changement en rafale : l'ancienne queue part vite d'abord
         }
     }
+    // CLEAR : fondu de 15 ms, remise à zéro des moteurs et du pré-délai, puis retour
+    if (clearRequest.exchange (false) && clearState == 0) clearState = 1;
     const auto ctl = currentControls();
     eng[0].setControls (ctl); eng[1].setControls (ctl);
 
@@ -172,6 +176,8 @@ void LascauxProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& mid
     const bool loOn = loT > 10.05, hiOn = hiT < 19900.0;
     const int P = preBuf.getNumSamples();
     double wetSum = 0.0;
+    float pkIn[2] { 0, 0 }, pkOut[2] { 0, 0 }, pkWet = 0;
+    const double powT = pPower->load() > 0.5f ? 1.0 : 0.0, clrStep = 1.0 / (0.015 * sr);
     int sw = scopeWrite.load();
 
     for (int i = 0; i < n; ++i)
@@ -185,6 +191,20 @@ void LascauxProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& mid
         sPre += (preT - sPre) * aP; sMix += (mixT - sMix) * aS; sWidth += (widthT - sWidth) * aS;
 
         const double xl = inL[i], xr = inR[i];
+        sPow += (powT - sPow) * aS;
+        if (clearState == 1)
+        {
+            clearGain -= clrStep;
+            if (clearGain <= 0.0)
+            {
+                clearGain = 0.0; clearState = 2;
+                const int m = (int) pMode->load(), cc = (int) pColor->load();
+                for (auto& e : eng) { e.configure (m, cc); e.setControls (ctl); }
+                active = 0; oldGain = 0.0;
+                preBuf.clear();
+            }
+        }
+        else if (clearState == 2) { clearGain += clrStep; if (clearGain >= 1.0) { clearGain = 1.0; clearState = 0; } }
         preBuf.setSample (0, prePos, (float) xl); preBuf.setSample (1, prePos, (float) xr);
         double pl = xl, pr = xr;
         if (sPre > 0.01)
@@ -212,7 +232,7 @@ void LascauxProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& mid
         prePos = (prePos + 1) % P;
 
         double wl, wr;
-        eng[active].process (pl, pr, wl, wr);
+        eng[active].process (pl * sPow, pr * sPow, wl, wr);
         if (oldGain > 0.0)
         {
             double ol, orr;
@@ -235,8 +255,13 @@ void LascauxProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& mid
         wl = mid + side; wr = mid - side;
 
         // MIX à puissance constante
+        wl *= clearGain; wr *= clearGain;
         const double gW = std::sin (0.5 * kPiD * sMix), gD = std::cos (0.5 * kPiD * sMix);
-        const double yl = xl * gD + wl * gW, yr = xr * gD + wr * gW;
+        // POWER : fondu vers le son direct (30 ms)
+        const double yl = xl + ((xl * gD + wl * gW) - xl) * sPow, yr = xr + ((xr * gD + wr * gW) - xr) * sPow;
+        pkIn[0] = jmax (pkIn[0], (float) std::abs (xl)); pkIn[1] = jmax (pkIn[1], (float) std::abs (xr));
+        pkOut[0] = jmax (pkOut[0], (float) std::abs (yl)); pkOut[1] = jmax (pkOut[1], (float) std::abs (yr));
+        pkWet = jmax (pkWet, (float) (0.5 * (std::abs (wl) + std::abs (wr))));
         if (numOut > 1) { outL[i] = (float) yl; outR[i] = (float) yr; }
         else outL[i] = (float) (0.5 * (yl + yr));                 // sortie mono : somme des deux canaux de la reverb
 
@@ -245,6 +270,8 @@ void LascauxProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& mid
         sw = (sw + 1) & (kScopeSize - 1);
     }
     scopeWrite = sw;
+    auto bump = [] (std::atomic<float>& a, float v) { float o = a.load(); while (v > o && ! a.compare_exchange_weak (o, v)) {} };
+    bump (inPeak[0], pkIn[0]); bump (inPeak[1], pkIn[1]); bump (outPeak[0], pkOut[0]); bump (outPeak[1], pkOut[1]); bump (wetPeak, pkWet);
     wetRms = (float) std::sqrt (wetSum / n);
 }
 
@@ -348,7 +375,7 @@ void LascauxProcessor::loadFactoryPreset (int index)
     const bool lock = mixLock.load();
     for (auto* p : getParameters())
         if (auto* wp = dynamic_cast<AudioProcessorParameterWithID*> (p))
-            if (! (lock && wp->paramID == "mix"))
+            if (! (lock && wp->paramID == "mix") && wp->paramID != "power")
             {
                 p->beginChangeGesture(); p->setValueNotifyingHost (p->getDefaultValue()); p->endChangeGesture();
             }
@@ -373,7 +400,7 @@ void LascauxProcessor::loadPresetTree (const ValueTree& t, const String& name)
     const bool lock = mixLock.load();
     for (auto* p : getParameters())
         if (auto* wp = dynamic_cast<AudioProcessorParameterWithID*> (p))
-            if (t.hasProperty (wp->paramID) && ! (lock && wp->paramID == "mix"))
+            if (t.hasProperty (wp->paramID) && ! (lock && wp->paramID == "mix") && wp->paramID != "power")
                 p->setValueNotifyingHost ((float) t[wp->paramID]);
     presetName = name;
     currentPreset = -1;

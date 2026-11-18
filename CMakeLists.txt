@@ -6,7 +6,7 @@ if(APPLE)
   set(CMAKE_OSX_DEPLOYMENT_TARGET "10.13" CACHE STRING "" FORCE)
 endif()
 
-project(Lascaux VERSION 1.0.1)
+project(Lascaux VERSION 1.1.0)
 
 include(FetchContent)
 FetchContent_Declare(JUCE
@@ -17,7 +17,7 @@ FetchContent_MakeAvailable(JUCE)
 
 juce_add_binary_data(LascauxAssets SOURCES
   logo/NineHandsLogoWhite.svg
-  fonts/Poppins-Regular.ttf fonts/Poppins-Medium.ttf fonts/Poppins-Bold.ttf)
+  fonts/Poppins-Regular.ttf fonts/Poppins-Medium.ttf fonts/Poppins-Bold.ttf fonts/IBMPlexMono-SemiBold.ttf)
 
 juce_add_plugin(Lascaux
   COMPANY_NAME "NINE HANDS | DSP"
