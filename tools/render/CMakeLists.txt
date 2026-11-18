@@ -7,7 +7,7 @@ set(W ${CMAKE_CURRENT_SOURCE_DIR}/../..)
 file(STRINGS ${W}/CMakeLists.txt CM_PRJ REGEX "^project\\(Lascaux VERSION")
 string(REGEX MATCH "[0-9]+\\.[0-9]+\\.[0-9]+" CM_VER "${CM_PRJ}")
 juce_add_binary_data(LascauxAssets SOURCES ${W}/logo/NineHandsLogoWhite.svg
-  ${W}/fonts/Poppins-Regular.ttf ${W}/fonts/Poppins-Medium.ttf ${W}/fonts/Poppins-Bold.ttf)
+  ${W}/fonts/Poppins-Regular.ttf ${W}/fonts/Poppins-Medium.ttf ${W}/fonts/Poppins-Bold.ttf ${W}/fonts/IBMPlexMono-SemiBold.ttf)
 juce_add_console_app(LascauxRender PRODUCT_NAME "LascauxRender")
 target_sources(LascauxRender PRIVATE main.cpp ${W}/PluginProcessor.cpp ${W}/PluginEditor.cpp ${W}/WindowMinSize.cpp)
 target_include_directories(LascauxRender PRIVATE ${W})

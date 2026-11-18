@@ -46,12 +46,14 @@ public:
     std::atomic<float> *pMix = nullptr, *pPre = nullptr, *pDecay = nullptr, *pSize = nullptr, *pAttack = nullptr,
                        *pEarly = nullptr, *pLate = nullptr, *pRate = nullptr, *pDepth = nullptr,
                        *pHiCut = nullptr, *pLoCut = nullptr, *pBassMult = nullptr, *pBassX = nullptr,
-                       *pHiShelf = nullptr, *pHiFreq = nullptr, *pWidth = nullptr, *pMode = nullptr, *pColor = nullptr;
+                       *pHiShelf = nullptr, *pHiFreq = nullptr, *pWidth = nullptr, *pMode = nullptr, *pColor = nullptr, *pPower = nullptr;
 
     vm::Controls currentControls() const;
 
     //------------------------------------------------------------------ mesures (thread audio -> interface)
     std::atomic<float> wetRms { 0.0f };
+    std::atomic<float> inPeak[2] { { 0.0f }, { 0.0f } }, outPeak[2] { { 0.0f }, { 0.0f } }, wetPeak { 0.0f };   // crêtes depuis la dernière lecture
+    std::atomic<bool> clearRequest { false };      // bouton CLEAR : coupe la queue en 15 ms puis repart à vide
     static constexpr int kScopeSize = 4096;
     float scope[kScopeSize] {};                 // réverbération (mono) pour l'analyseur de l'écran
     std::atomic<int> scopeWrite { 0 };
@@ -99,7 +101,8 @@ private:
     // pré-délai (stéréo, lissé), filtres de sortie, largeur
     juce::AudioBuffer<float> preBuf;
     int prePos = 0;
-    double sPre = 0.0, sMix = 0.3, sWidth = 1.0, sLo = 20.0, sHi = 20000.0;
+    double sPre = 0.0, sMix = 0.3, sWidth = 1.0, sLo = 20.0, sHi = 20000.0, sPow = 1.0, clearGain = 1.0;
+    int clearState = 0;
     vm::Svf loF[2], hiF[2];
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (LascauxProcessor)

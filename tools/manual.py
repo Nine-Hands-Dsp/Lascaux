@@ -35,26 +35,28 @@ k = src.width / 1600.0                                  # repère de l'interface
 
 def annotate(im, marks, name):
     a = im.copy(); dr = ImageDraw.Draw(a)
-    fnt = ImageFont.truetype(os.path.join(FONTS, "Poppins-Bold.ttf"), 30)
+    fnt = ImageFont.truetype(os.path.join(FONTS, "Poppins-Bold.ttf"), 40)
     for n, x, y in marks:
-        cx, cy, r = x * k, y * k, 24
+        cx, cy, r = x * k, y * k, 32
         dr.ellipse((cx - r, cy - r, cx + r, cy + r), fill=(255, 255, 255), outline=(139, 108, 240), width=5)
         dr.text((cx, cy + 1), str(n), font=fnt, fill=(60, 30, 140), anchor="mm")
     p = os.path.join(TMP, name); a.save(p); return p
 
-ann1 = annotate(src, [(1, 572, 50), (2, 66, 128), (3, 66, 258), (4, 66, 386), (5, 180, 150), (6, 404, 384), (7, 566, 384),
-                      (8, 590, 112), (9, 590, 374), (10, 650, 447), (11, 1034, 384), (12, 1196, 384), (13, 1196, 150),
-                      (14, 1534, 128), (15, 1534, 258), (16, 1534, 386)], "annotated.png")
+U = 1600.0 / 960.0                                       # repère de la façade (960 x 540) -> repère de capture (1600 x 900)
+marks960 = [(1, 350, 23), (2, 904, 23), (3, 104, 40), (4, 330, 40), (5, 224, 116), (6, 224, 284), (7, 484, 284), (8, 790, 40),
+            (9, 880, 40), (10, 846, 300), (11, 30, 420), (12, 190, 397), (13, 190, 440), (14, 776, 404), (15, 776, 506)]
+ann1 = annotate(src, [(n, x * U, y * U) for n, x, y in marks960], "annotated.png")
 
 def crop_u(im, box): return im.crop(tuple(int(v * k) for v in box))
 bars = os.path.join(TMP, "bars.png")
-a = crop_u(src, (590, 24, 1010, 76)); b = crop_u(shot("Lascaux_status_x2.png"), (590, 24, 1010, 76))
+a = crop_u(src, (597, 16, 1000, 61)); b = crop_u(shot("Lascaux_status_x2.png"), (597, 16, 1000, 61))
 st_img = Image.new("RGB", (a.width, a.height * 2 + 12), (255, 255, 255)); st_img.paste(a, (0, 0)); st_img.paste(b, (0, a.height + 12)); st_img.save(bars)
-screen = os.path.join(TMP, "screen.png"); crop_u(src, (586, 104, 1014, 352)).save(screen)
+screen = os.path.join(TMP, "screen.png"); crop_u(src, (343, 78, 1267, 595)).save(screen)
 eras = os.path.join(TMP, "eras.png")
-e1 = Image.open(os.path.join(SHOTS, "Lascaux_apercu_1970s.png")).convert("RGB").crop((586, 104, 1014, 352))
-e3 = Image.open(os.path.join(SHOTS, "Lascaux_apercu_now.png")).convert("RGB").crop((586, 104, 1014, 352))
-e2 = Image.open(os.path.join(SHOTS, "Lascaux_apercu.png")).convert("RGB").crop((586, 104, 1014, 352))
+box = (600, 300, 1267, 595)
+e1 = Image.open(os.path.join(SHOTS, "Lascaux_apercu_1970s.png")).convert("RGB").crop(box)
+e3 = Image.open(os.path.join(SHOTS, "Lascaux_apercu_now.png")).convert("RGB").crop(box)
+e2 = Image.open(os.path.join(SHOTS, "Lascaux_apercu.png")).convert("RGB").crop(box)
 ew = Image.new("RGB", (e1.width * 3 + 24, e1.height), (255, 255, 255))
 for i, e in enumerate((e1, e2, e3)): ew.paste(e, (i * (e1.width + 12), 0))
 ew.save(eras)
@@ -128,25 +130,24 @@ f.append(PageBreak())
 
 # ---------- 3. Façade ----------
 f.append(P("3. La façade", "h1"))
-f.append(img(ann1, W)); f.append(Spacer(1, 3 * mm))
+f.append(img(ann1, W * 0.86)); f.append(Spacer(1, 2 * mm))
 f.append(table([["N°", "Élément", "Rôle"],
       ["1", "Barre de presets", "Flèches : preset précédent / suivant ; clic sur le nom : liste des presets. Devient la ligne d'état pendant un réglage."],
-      ["2", "PREDELAY", "Retard avant la reverb, de 0 à 500 ms. Il sépare la source de sa reverb : plus de clarté sur les voix."],
-      ["3", "SIZE", "Taille de l'espace (0 à 100 %) : longueur des lignes à retard, des réflexions et des diffuseurs. Petite taille = plus dense et plus coloré. Se règle sans clic, comme une bande qu'on accélère."],
-      ["4", "ATTACK", "Montée de la reverb. Bas : réflexions précoces fortes et queue immédiate ; haut : réflexions discrètes et queue qui monte doucement. En Ambience, règle l'équilibre réflexions / queue ; en Nonlin, transforme l'enveloppe (voir section 4)."],
-      ["5", "DECAY", "Temps de déclin (RT60) des fréquences médiums, de 0,1 à 100 s. En Nonlin, longueur du gate."],
-      ["6", "EARLY DIFF", "Diffusion des réflexions précoces : bas = échos distincts, haut = réflexions fondues."],
-      ["7", "LATE DIFF", "Diffusion de la queue : bas = queue plus granuleuse, haut = queue dense et lisse dès le début."],
-      ["8", "Écran", "Mode et couleur en haut, puis la courbe du temps de déclin selon la fréquence (calcul exact), l'analyseur de la reverb en fond et quatre poignées à faire glisser (section 5)."],
-      ["9", "MODE", "Choix du mode de reverb : flèches pour le mode précédent / suivant, clic sur le nom pour la liste rangée par famille (VINTAGE, STUDIO LEGENDS)."],
-      ["10", "COLOR", "Couleur d'époque : 1970s, 1980s ou NOW (section 4). L'écran prend la teinte de l'époque : ambre, vert, violet."],
-      ["11", "LOW CUT", "Coupe-bas de la reverb (12 dB/oct), de Off (10 Hz) à 2 kHz. Ne touche pas au son direct."],
-      ["12", "HIGH CUT", "Coupe-haut de la reverb (12 dB/oct), de 200 Hz à Off (20 kHz). Ne touche pas au son direct."],
-      ["13", "MIX", "Mélange son direct / reverb à puissance constante, de 0 à 100 %. À 100 %, seulement la reverb (usage en envoi / bus)."],
-      ["14", "MOD RATE", "Vitesse de la modulation des lignes (0,01 à 10 Hz) : chorus, mouvement aléatoire ou wow &amp; flutter selon le mode."],
-      ["15", "MOD DEPTH", "Profondeur de la modulation : 0 % pour un espace réaliste, haut pour le chatoiement des reverbs numériques d'époque."],
-      ["16", "WIDTH", "Largeur stéréo de la reverb, de 0 (mono) à 150 %."]],
-      [9 * mm, 28 * mm, W - 37 * mm]))
+      ["2", "Interrupteur général", "Allume ou contourne Lascaux (fondu de 30 ms vers le son direct). Clic droit : MIDI Learn."],
+      ["3", "MODES", "Les 29 modes en deux onglets, VINTAGE et STUDIO LEGENDS, avec leur époque ou leur année. Clic sur un mode pour le choisir ; clic droit : liste complète et MIDI Learn."],
+      ["4", "Fiche du mode", "Nom, inspiration, caractère et étiquette technique (type d'espace, modulation, dispersion) ; en dessous, l'époque choisie (ERA)."],
+      ["5", "Carte du déclin", "La vraie réponse impulsionnelle du moteur, recalculée à chaque réglage (section 5)."],
+      ["6", "DECAY / FREQUENCY", "Le temps de déclin selon la fréquence, avec quatre poignées pour les graves, les aigus et les coupe-bas / coupe-haut (section 5)."],
+      ["7", "SPACE & MOTION", "Le spectre de la reverb en direct."],
+      ["8", "Vu-mètres", "IN (entrée L / R), WET (reverb seule), OUT (sortie L / R), crêtes maintenues 1,5 s et valeur de crête en dessous."],
+      ["9", "Déclin", "RT60 à 1 kHz (ou longueur du gate en Nonlin), RT60 mesuré sur la réponse impulsionnelle, déclin à 150 Hz et à 8 kHz, pré-délai, largeur de sortie."],
+      ["10", "CLEAR", "Coupe la queue de reverb en 15 ms et repart à vide : pratique entre deux morceaux ou après une très longue queue."],
+      ["11", "DECAY", "Temps de déclin (RT60) des médiums, de 0,1 à 100 s. En Nonlin, longueur du gate."],
+      ["12", "Époque (COLOR)", "1970s, 1980s ou NOW (section 4), avec l'explication à côté. Les graphes de l'écran prennent la teinte de l'époque : ambre, vert, violet."],
+      ["13", "Rangée de potards", "PREDELAY (0 à 500 ms), SIZE (taille de l'espace), ATTACK (montée et équilibre réflexions / queue), EARLY DIFF et LATE DIFF (diffusion des réflexions et de la queue), MOD RATE (0,01 à 10 Hz) et MOD DEPTH (modulation), LOW CUT et HIGH CUT (12 dB/oct, sur la reverb seule)."],
+      ["14", "MIX et WIDTH", "MIX : mélange son direct / reverb à puissance constante. WIDTH : largeur stéréo de la reverb, de 0 (mono) à 150 %."],
+      ["15", "MIX LOCK, WET ONLY, MONO", "MIX LOCK : les presets gardent votre MIX. WET ONLY : passe le MIX à 100 % (second clic : revient au réglage précédent). MONO : reverb mono (second clic : largeur précédente)."]],
+      [9 * mm, 32 * mm, W - 41 * mm]))
 
 # ---------- 4. Modes et couleurs ----------
 f.append(PageBreak())
@@ -194,31 +195,30 @@ f.append(KeepTogether([P("Les trois couleurs d'époque", "h2"), img(eras, W), Sp
       P("La réduction de bits garde 11 ou 13 bits de mantisse : elle donne du grain sans raccourcir la queue ni faire « tourner en rond » le signal. Le temps de déclin reste le même dans les trois couleurs, et le niveau varie de moins de 0,5 dB.", "small")]))
 
 # ---------- 5. Écran ----------
-f.append(P("5. L'écran : déclin selon la fréquence", "h1"))
-f.append(img(screen, W * 0.62))
-f += bullets(["La <b>courbe</b> montre le temps de déclin (RT60) de 20 Hz à 20 kHz, calculé avec les filtres exacts de la boucle. L'échelle verticale suit DECAY par sauts d'une octave.",
-              "<b>Poignée BASS</b> (rond à gauche) : à l'horizontale, la fréquence de transition du grave (Bass Xover, 100 Hz à 2 kHz) ; à la verticale, le multiplicateur de déclin du grave (Bass Mult, 0,25x à 4x).",
-              "<b>Poignée HF</b> (rond à droite) : à l'horizontale, la fréquence d'amortissement des aigus (High Freq, 1 à 20 kHz) ; à la verticale, l'atténuation des aigus à chaque passage dans la boucle (High Shelf, −24 à 0 dB). Plus la taille est petite, plus les passages sont nombreux, donc plus les aigus s'éteignent vite, comme dans VintageVerb.",
-              "<b>Triangles LO CUT et HI CUT</b> : les mêmes coupe-bas et coupe-haut que les potards LOW CUT et HIGH CUT. Les zones coupées sont assombries.",
-              "Molette sur une poignée : réglage vertical (ou fréquence pour les triangles). Double-clic : valeurs par défaut. Clic droit : MIDI Learn de la fréquence (Maj + clic droit : du multiplicateur ou du plateau).",
-              "En bas de l'écran, les quatre valeurs en clair. L'analyseur derrière la courbe montre le spectre réel de la reverb."])
+f.append(P("5. L'écran", "h1"))
+f.append(img(screen, W * 0.8))
+f += bullets(["<b>Carte du déclin</b> : la réponse impulsionnelle réelle de Lascaux, calculée en arrière-plan par le moteur lui-même à chaque réglage (mode, couleur, taille, déclin, diffusion…). On y lit le son direct (DRY), le pré-délai (PRE), les premières réflexions (points), la queue, et la ligne pointillée du <b>RT60 mesuré</b>, aussi affiché à droite.",
+              "<b>DECAY / FREQUENCY</b> : le temps de déclin de 20 Hz à 20 kHz, calculé avec les filtres exacts de la boucle. Poignée de gauche (rond) : fréquence de transition du grave (Bass Xover, 100 Hz à 2 kHz) à l'horizontale, multiplicateur de déclin du grave (Bass Mult, 0,25x à 4x) à la verticale. Poignée de droite (rond) : fréquence d'amortissement des aigus (High Freq, 1 à 20 kHz) à l'horizontale, atténuation des aigus à chaque passage dans la boucle (High Shelf, −24 à 0 dB) à la verticale. Plus la taille est petite, plus les passages sont nombreux, donc plus les aigus s'éteignent vite, comme dans VintageVerb.",
+              "<b>Triangles</b> : les coupe-bas et coupe-haut, les mêmes que les potards LOW CUT et HIGH CUT ; les zones coupées sont assombries.",
+              "Molette sur une poignée : réglage vertical (ou fréquence pour les triangles). Double-clic : valeurs par défaut. Clic droit : MIDI Learn de la fréquence (Maj + clic droit : du multiplicateur ou de l'atténuation).",
+              "<b>SPACE & MOTION</b> : le spectre de la reverb en direct (en 1970s, on voit la coupure à 10 kHz)."])
 
 # ---------- 6. MIDI ----------
 f.append(P("6. MIDI et automation", "h1"))
-f += bullets(["Tous les réglages sont automatisables dans le DAW : Mix, Predelay, Decay, Size, Attack, Early Diffusion, Late Diffusion, Mod Rate, Mod Depth, High Cut, Low Cut, Bass Mult, Bass Xover, High Shelf, High Freq, Width, Mode, Color.",
-              "<b>MIDI Learn</b> : clic droit sur un potard, sur le sélecteur MODE, sur COLOR ou sur une poignée de l'écran &gt; <b>MIDI Learn</b>, puis bougez la pédale d'expression ou le bouton MIDI. Le menu principal &gt; <b>MIDI</b> propose tous les réglages. La ligne d'état affiche MIDI LEARN puis le CC appris.",
+f += bullets(["Tous les réglages sont automatisables dans le DAW : Mix, Predelay, Decay, Size, Attack, Early Diffusion, Late Diffusion, Mod Rate, Mod Depth, High Cut, Low Cut, Bass Mult, Bass Xover, High Shelf, High Freq, Width, Mode, Color, Power.",
+              "<b>MIDI Learn</b> : clic droit sur un potard, sur la liste des modes, sur une époque, sur l'interrupteur général ou sur une poignée de l'écran &gt; <b>MIDI Learn</b>, puis bougez la pédale d'expression ou le bouton MIDI. Le menu principal (clic droit ailleurs) &gt; <b>MIDI</b> permet d'annuler un apprentissage ou d'effacer toutes les assignations. La ligne d'état affiche MIDI LEARN puis le CC appris.",
               "Aucun CC n'est assigné par défaut. <b>Clear MIDI</b> retire une assignation, <b>Clear all MIDI assignments</b> les retire toutes. Les assignations sont sauvegardées avec le projet.",
               "La course réelle de la pédale d'expression est apprise : une pédale qui n'envoie que 2 à 116 atteint quand même 0 et 100 %. PREDELAY, SIZE, MIX, WIDTH et les filtres sont lissés : pas de clic.",
               "Changer de mode ou de couleur en jouant ne coupe rien : la queue de l'ancien mode continue et s'efface en 1,2 s pendant que le nouveau démarre."])
 
 # ---------- 7. Fenêtre ----------
 f.append(P("7. Fenêtre et ligne d'état", "h1"))
-wt = Table([[[P("La fenêtre s'ouvre à la taille par défaut (<b>60 %</b>) et ne peut pas être réduite en dessous. Clic droit &gt; <b>Plugin size</b> : 60 %, 75 % ou 100 % (taille enregistrée avec le projet) ; le coin en bas à droite agrandit jusqu'à 150 % en gardant les proportions. Clic droit &gt; <b>Glow intensity</b> : 25, 50, 75 ou 100 % pour l'intensité des halos (anneaux des potards, courbe, boutons)."),
+wt = Table([[[P("La fenêtre s'ouvre à la taille par défaut (<b>60 %</b>) et ne peut pas être réduite en dessous. Clic droit &gt; <b>Plugin size</b> : 60 %, 75 % ou 100 % (taille enregistrée avec le projet) ; le coin en bas à droite agrandit jusqu'à 150 % en gardant les proportions. Clic droit &gt; <b>Glow intensity</b> : 25, 50, 75 ou 100 % pour l'intensité des halos (anneaux des potards, LED, courbes, boutons)."),
               P("La <b>barre de presets</b> et la <b>ligne d'état</b> partagent la même pastille. Dès qu'un réglage bouge, la ligne d'état prend sa place avec la valeur en direct ; elle s'efface 2,5 s après le dernier mouvement. Un clic sur la pastille fait revenir la barre de presets. Chaque potard affiche aussi sa valeur dans une pastille au bout de son anneau lumineux.")],
              [img(bars, 66 * mm), P("Au repos (barre de presets) et pendant un réglage (ligne d'état).", "small")]]], colWidths=[W - 70 * mm, 70 * mm])
 wt.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (0, 0), 0)]))
 f.append(wt)
-f.append(P("Souris : glisser verticalement sur un potard (Maj : réglage fin), molette, double-clic pour la valeur par défaut, clic droit pour le MIDI. Clic droit ailleurs : menu principal (presets ; Settings : mode, couleur, <b>Mix lock</b> ; MIDI ; taille ; Glow). <b>Mix lock</b> garde votre réglage de MIX quand vous changez de preset : pratique en insert sur une piste."))
+f.append(P("Souris : glisser verticalement sur un potard (Maj : réglage fin), molette, double-clic pour la valeur par défaut, clic droit pour le MIDI. Clic droit ailleurs : menu principal (presets, mode, époque, <b>Mix lock</b>, <b>Clear reverb tail</b>, MIDI, taille, Glow). <b>Mix lock</b> garde votre réglage de MIX quand vous changez de preset : pratique en insert sur une piste."))
 
 # ---------- 8. Presets ----------
 f.append(P("8. Presets", "h1"))
@@ -282,7 +282,7 @@ f.append(KeepTogether([P("10. Caractéristiques techniques", "h1"), table([
     ["Mesures", "RT60 à 2,0 s demandées : 2,0 à 2,2 s dans tous les modes et couleurs, identique de 1 à 12 kHz quand l'amortissement est à zéro ; bruit ajouté au repos 83 à 103 dB sous le signal, 66 à 80 dB pendant une automation de SIZE ; niveau de la reverb (MIX 100 %) entre −5 et −8 dB du signal d'entrée selon le mode ; stable à DECAY 100 s et BASS 4x"],
     ["Processeur", "Environ 3 % d'un cœur à 48 kHz (1,6 % en 1970s) ; aucune allocation ni calcul lourd dans le thread audio"],
     ["MIDI", "MIDI Learn sur tous les réglages, aucun CC par défaut"],
-    ["Fenêtre", "60 / 75 / 100 %, jusqu'à 150 %, jamais sous 60 % ; anti-gel v2 sous Windows"]],
+    ["Interface", "Même gabarit que Timeless : liste des modes, carte du déclin calculée par le moteur, déclin selon la fréquence, spectre, vu-mètres, RT60 mesuré ; 60 / 75 / 100 %, jusqu'à 150 %, jamais sous 60 % ; anti-gel v2 sous Windows"]],
     [30 * mm, W - 30 * mm], header=False)]))
 
 def deco(c, doc):
