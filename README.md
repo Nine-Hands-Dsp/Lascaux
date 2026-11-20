@@ -45,6 +45,7 @@ cmake --build build --config Release
 
 | Version | Changements |
 |---|---|
+| 1.1.1 | Menu Plugin size : sous-menu « Default size » pour choisir la taille d'ouverture des nouvelles fenêtres (60 / 75 / 100 %, commune à toutes les instances) ; ligne d'état sans scintillement (son opacité oscillait entre 100 et 89 % à chaque image) ; chiffres à chasse fixe, le texte ne bouge plus quand une valeur change. |
 | 1.1.0 | Nouvelle interface au gabarit de Timeless : liste des modes en onglets, carte du déclin calculée par le moteur avec RT60 mesuré, déclin selon la fréquence, spectre, vu-mètres IN / WET / OUT, interrupteur général (Power), bouton CLEAR, boutons MIX LOCK / WET ONLY / MONO. Son inchangé. |
 | 1.0.1 | Moteur audio revu : interpolation passe-tout des lignes en NOW (plus aucune perte d'aigus cumulée : déclin à 12 kHz 2,0-2,2 s au lieu de 1,5-1,7 s), 3 prises de sortie par ligne, décorrélation permanente et modulation aléatoire plus vive (moins de résonances métalliques), tous les gains, diffuseurs, réflexions et la montée ATTACK glissent sans palier (bruit pendant l'automation de SIZE / DECAY réduit de 20 à 40 dB), pré-délai et réflexions précoces à retard entier exact (plus de perte d'aigus jusqu'à -4,7 dB), Nonlin à densité et longueur continues, correction d'un dépassement de tableau en M7 Hall, sortie mono sommée, sinus rapide. |
 | 1.0.0 | Première version : 29 modes, couleurs 1970s / 1980s / NOW, écran de déclin selon la fréquence, 36 presets, MIDI Learn, anti-gel v2. |
