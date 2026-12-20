@@ -6,7 +6,7 @@ if(APPLE)
   set(CMAKE_OSX_DEPLOYMENT_TARGET "10.13" CACHE STRING "" FORCE)
 endif()
 
-project(Lascaux VERSION 1.1.4)
+project(Lascaux VERSION 1.1.5)
 
 # JUCE 8.0.15 :
 #  1) dossier indique avec -DJUCE_DIR=...            (copie locale)
@@ -32,7 +32,7 @@ juce_add_binary_data(LascauxAssets SOURCES
   fonts/Poppins-Regular.ttf fonts/Poppins-Medium.ttf fonts/Poppins-Bold.ttf fonts/IBMPlexMono-SemiBold.ttf)
 
 juce_add_plugin(Lascaux
-  COMPANY_NAME "NINE HANDS | DSP"
+  COMPANY_NAME "Nine Hands DSP"
   PLUGIN_MANUFACTURER_CODE Wiga
   PLUGIN_CODE WgLx
   FORMATS VST3
