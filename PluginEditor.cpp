@@ -1,5 +1,4 @@
 #include "PluginEditor.h"
-#include "NineHandsDefaultSize.h"
 #include "NineHandsStatusText.h"
 #include "BinaryData.h"
 
@@ -171,13 +170,7 @@ void Knob::tick()
 {
     if (std::abs (norm - lastNorm) > 1.0e-6f) { if (lastNorm >= 0.0f) touchPill(); lastNorm = norm; }
     shownAngle = angleOf (norm);
-    const float step = MathConstants<float>::twoPi / 40.0f;
-    const float t = std::abs (shownAngle - prevAngle) / step;
-    if (std::abs (shownAngle - prevAngle) > 1.0e-5f) blurDir = shownAngle > prevAngle ? -1.0f : 1.0f;
-    prevAngle = shownAngle;
-    const float lvl = jlimit (0.0f, 1.6f, (t - 0.15f) / 0.6f);
-    const float nb = lvl > blur ? lvl : blur * 0.6f;
-    if (std::abs (nb - blur) > 0.002f) { blur = nb < 0.01f ? 0.0f : nb; repaint(); }
+    if (std::abs (shownAngle - prevAngle) > 1.0e-5f) { prevAngle = shownAngle; repaint(); }       // toujours net : aucun flou de mouvement
     const int px = jmax (8, (int) std::ceil (2.0f * nhrack::faceRadius (ringRadius()) * Component::getApproximateScaleFactorForComponent (this)));
     if (px != facePx) { facePx = px; face = nhrack::makeAnodisedFace (px); repaint(); }
 }
@@ -188,7 +181,7 @@ void Knob::paint (Graphics& g)
     nhrack::Look k;
     k.c = centre(); k.ring = ringRadius(); k.angle = shownAngle;
     k.a0 = angleOf (0.0f); k.a1 = angleOf (1.0f); k.from = bipolar ? 0.0f : k.a0;
-    k.s = s; k.glow = ed.glow(); k.alpha = 1.0f; k.blur = blur; k.blurDir = blurDir;
+    k.s = s; k.glow = ed.glow(); k.alpha = 1.0f;
     k.colour = colour; k.face = &face;
     nhrack::paintKnob (g, k);
     g.setFont (ed.font (2, 8.4f * s).withExtraKerningFactor (0.14f));
@@ -1118,10 +1111,15 @@ Colour LascauxEditor::ink() const
     return c == 0 ? col::ink70s : c == 1 ? col::ink80s : col::inkNow;
 }
 
-void LascauxEditor::setScaleIndex (int idx)
+int LascauxEditor::scaleWidth (int idx)
 {
     static const int ws[3] = { kW, 1200, 1600 };
-    const int w = ws[jlimit (0, 2, idx)];
+    return ws[jlimit (0, 2, idx)];
+}
+
+void LascauxEditor::setScaleIndex (int idx)
+{
+    const int w = scaleWidth (idx);
     setSize (w, w * kH / kW);
 }
 
@@ -1191,28 +1189,27 @@ void LascauxEditor::paint (Graphics& g)
         g.fillRoundedRectangle (p, p.getHeight() * 0.5f);
         g.setColour (col::pillBorder);
         g.drawRoundedRectangle (p.reduced (0.5f), p.getHeight() * 0.5f, 1.0f);
-        const float a = 1.0f - statusAlpha;
         g.setFont (font (1, 12.0f * s));
-        if (a > 0.01f)
+        for (int side = 0; side < 2; ++side)
         {
-            g.setColour (col::text.withAlpha (a));
-            g.drawFittedText (proc.presetName + (proc.presetDirty.load() ? " *" : ""), p.reduced (p.getHeight() * 0.95f, 0).toNearestInt(), Justification::centred, 1, 0.8f);
-            for (int side = 0; side < 2; ++side)
-            {
-                const auto r = side == 0 ? pillPrev() : pillNext();
-                const bool hl = hoverZone == (side == 0 ? 1 : 2);
-                Path t;
-                const float cx = r.getCentreX() + (side == 0 ? 2.0f : -2.0f) * s, cy = r.getCentreY(), h = 5.5f * 0.548f * s * 1.75f;
-                if (side == 0) t.addTriangle (cx + h * 0.6f, cy - h, cx + h * 0.6f, cy + h, cx - h * 0.8f, cy);
-                else           t.addTriangle (cx - h * 0.6f, cy - h, cx - h * 0.6f, cy + h, cx + h * 0.8f, cy);
-                g.setColour ((hl ? Colours::white : col::text.withAlpha (0.6f)).withMultipliedAlpha (a));
-                g.fillPath (t);
-            }
+            const auto r = side == 0 ? pillPrev() : pillNext();
+            const bool hl = hoverZone == (side == 0 ? 1 : 2);
+            Path t;
+            const float cx = r.getCentreX() + (side == 0 ? 2.0f : -2.0f) * s, cy = r.getCentreY(), h = 5.5f * 0.548f * s * 1.75f;
+            if (side == 0) t.addTriangle (cx + h * 0.6f, cy - h, cx + h * 0.6f, cy + h, cx - h * 0.8f, cy);
+            else           t.addTriangle (cx - h * 0.6f, cy - h, cx - h * 0.6f, cy + h, cx + h * 0.8f, cy);
+            g.setColour (hl ? Colours::white : col::text.withAlpha (0.6f));
+            g.fillPath (t);
         }
-        if (statusAlpha > 0.01f)
+        if (statusAlpha > 0.0f)                                // la ligne d'état remplace le nom entre les flèches, toujours affichées
         {
-            g.setColour (col::accentHi.withAlpha (statusAlpha));
-            nhstatus::draw (g, status, p.reduced (p.getHeight() * 0.5f, 0), Justification::centred);   // chiffres à chasse fixe
+            g.setColour (col::accentHi);
+            nhstatus::draw (g, status, p.reduced (p.getHeight() * 0.95f, 0), Justification::centred);   // chiffres à chasse fixe
+        }
+        else
+        {
+            g.setColour (col::text);
+            g.drawFittedText (proc.presetName + (proc.presetDirty.load() ? " *" : ""), p.reduced (p.getHeight() * 0.95f, 0).toNearestInt(), Justification::centred, 1, 0.8f);
         }
     }
 
@@ -1313,7 +1310,7 @@ void LascauxEditor::mouseDown (const MouseEvent& e)
     }
     if (pill().contains (p))
     {
-        if (statusAlpha > 0.05f) { statusTime = -10.0; return; }
+        statusTime = -10.0;                                    // la ligne d'état ne bloque pas les clics
         if (pillPrev().contains (p)) prevNextPreset (-1);
         else if (pillNext().contains (p)) prevNextPreset (1);
         else
@@ -1324,10 +1321,11 @@ void LascauxEditor::mouseDown (const MouseEvent& e)
             for (int i = 0; i < (int) fp.size(); ++i)
                 m.addItem (i + 1, fp[(size_t) i].name, true, proc.currentPreset.load() == i && ! proc.presetDirty.load());
             m.addSeparator();
-            m.addItem (900, "Save preset...");
-            m.addItem (901, "Load preset...");
-            m.showMenuAsync (PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (pill().toNearestInt())), [this] (int r)
+            m.addItem (900, "Save Preset...");
+            m.addItem (901, "Load Preset...");
+            m.showMenuAsync (NineHandsWindow::centredOn (m, menuLnf, localAreaToGlobal (pill().toNearestInt())), [this, alive = Component::SafePointer<Component> (this)] (int r)
             {
+                if (alive == nullptr) return;
                 if (r >= 1 && r < 900) proc.loadFactoryPreset (r - 1);
                 else if (r == 900) savePreset();
                 else if (r == 901) loadPreset();
@@ -1386,7 +1384,7 @@ void LascauxEditor::savePreset()
     {
         auto f = fc.getResult();
         if (f == File()) return;
-        f = f.withFileExtension ("lascaux");
+        f = NineHandsSettings::withExtension (f, "lascaux");
         if (auto xml = proc.savePresetTree().createXml()) xml->writeTo (f);
         proc.presetName = f.getFileNameWithoutExtension();
         proc.presetDirty = false; proc.currentPreset = -1;
@@ -1423,9 +1421,10 @@ void LascauxEditor::showParamMidiMenu (RangedAudioParameter* p, const String& tt
     NhMenu::addHeader (m, fonts, NhMenu::icoMidi, col::accent, ttl, cc >= 0 ? "MIDI CC " + String (cc) : String ("No MIDI CC"));
     m.addItem (1, "MIDI Learn", true, proc.learnParam.load() == pi);
     if (cc >= 0) m.addItem (2, "Clear MIDI");
-    if (proc.learnParam.load() >= 0) m.addItem (3, "Cancel MIDI learn");
-    m.showMenuAsync (menuAt(), [this, pi] (int r)
+    if (proc.learnParam.load() >= 0) m.addItem (3, "Cancel MIDI Learn");
+    m.showMenuAsync (menuAt(), [this, pi, alive = Component::SafePointer<Component> (this)] (int r)
     {
+        if (alive == nullptr) return;
         if (r == 1) proc.learnParam = pi;
         else if (r == 2) proc.clearMidiFor (pi);
         else if (r == 3) proc.learnParam = -1;
@@ -1437,7 +1436,7 @@ void LascauxEditor::showModeMenu()
     const int pi = proc.paramIndexOf ("mode");
     const int cur = (int) proc.pMode->load();
     PopupMenu m; m.setLookAndFeel (&menuLnf);
-    NhMenu::addHeader (m, fonts, NhMenu::icoShape, col::accent, "Reverb mode", String (vm::spec (cur).name) + dot + kInfo[cur].year);
+    NhMenu::addHeader (m, fonts, NhMenu::icoShape, col::accent, "Reverb Mode", String (vm::spec (cur).name) + dot + kInfo[cur].year);
     String fam;
     for (int k = 0; k < vm::numModes(); ++k)
     {
@@ -1449,8 +1448,9 @@ void LascauxEditor::showModeMenu()
     midi.addItem (1, "MIDI Learn" + (proc.ccForParam (pi) >= 0 ? "  (CC " + String (proc.ccForParam (pi)) + ")" : String()), true, proc.learnParam.load() == pi);
     if (proc.ccForParam (pi) >= 0) midi.addItem (2, "Clear MIDI");
     m.addSubMenu ("MIDI", midi);
-    m.showMenuAsync (menuAt(), [this, pi] (int r)
+    m.showMenuAsync (menuAt(), [this, pi, alive = Component::SafePointer<Component> (this)] (int r)
     {
+        if (alive == nullptr) return;
         if (r >= 100) selectMode (r - 100);
         else if (r == 1) proc.learnParam = pi;
         else if (r == 2) proc.clearMidiFor (pi);
@@ -1461,15 +1461,16 @@ void LascauxEditor::showColorMenu()
 {
     const int pi = proc.paramIndexOf ("color");
     PopupMenu m; m.setLookAndFeel (&menuLnf);
-    NhMenu::addHeader (m, fonts, NhMenu::icoShape, col::accent, "Era (color)", vm::colorName ((int) proc.pColor->load()));
+    NhMenu::addHeader (m, fonts, NhMenu::icoShape, col::accent, "Era (Color)", vm::colorName ((int) proc.pColor->load()));
     for (int i = 0; i < 3; ++i) m.addItem (100 + i, vm::colorName (i), true, (int) proc.pColor->load() == i);
     m.addSeparator();
     PopupMenu midi;
     midi.addItem (1, "MIDI Learn" + (proc.ccForParam (pi) >= 0 ? "  (CC " + String (proc.ccForParam (pi)) + ")" : String()), true, proc.learnParam.load() == pi);
     if (proc.ccForParam (pi) >= 0) midi.addItem (2, "Clear MIDI");
     m.addSubMenu ("MIDI", midi);
-    m.showMenuAsync (menuAt(), [this, pi] (int r)
+    m.showMenuAsync (menuAt(), [this, pi, alive = Component::SafePointer<Component> (this)] (int r)
     {
+        if (alive == nullptr) return;
         if (r >= 100) { proc.setParam ("color", (float) (r - 100)); proc.presetDirty = true; }
         else if (r == 1) proc.learnParam = pi;
         else if (r == 2) proc.clearMidiFor (pi);
@@ -1480,13 +1481,13 @@ void LascauxEditor::showColorMenu()
 void LascauxEditor::showMainMenu()
 {
     PopupMenu m; m.setLookAndFeel (&menuLnf);
-    NhMenu::addHeader (m, fonts, NhMenu::icoAnalyzer, col::accent, "Lascaux", "Legendary reverbs");
+    NhMenu::addHeader (m, fonts, NhMenu::icoAnalyzer, col::accent, "Lascaux", "Legendary Reverbs");
     PopupMenu pres, md, cl, midi, size, gl;
     const auto& fp = LascauxProcessor::factoryPresets();
     for (int i = 0; i < (int) fp.size(); ++i) pres.addItem (1 + i, fp[(size_t) i].name, true, proc.currentPreset.load() == i && ! proc.presetDirty.load());
     pres.addSeparator();
-    pres.addItem (90, "Save preset...");
-    pres.addItem (91, "Load preset...");
+    pres.addItem (90, "Save Preset...");
+    pres.addItem (91, "Load Preset...");
     String fam;
     for (int k = 0; k < vm::numModes(); ++k)
     {
@@ -1495,31 +1496,32 @@ void LascauxEditor::showMainMenu()
     }
     for (int i = 0; i < 3; ++i) cl.addItem (120 + i, vm::colorName (i), true, (int) proc.pColor->load() == i);
     midi.addItem (160, "Right-click a knob or button to learn", false, false);
-    if (proc.learnParam.load() >= 0) midi.addItem (161, "Cancel MIDI learn");
-    midi.addItem (162, "Clear all MIDI");
+    if (proc.learnParam.load() >= 0) midi.addItem (161, "Cancel MIDI Learn");
+    midi.addItem (162, "Clear All MIDI");
     static const char* sz[3] = { "60 %", "75 %", "100 %" };
     const int defSz = nhsize::defaultIndex ("Lascaux", 3);
     const int cur = nhsize::openIndex ("Lascaux", proc.uiSizeIdx.load(), 3);
     PopupMenu defSizes;
     for (int i = 0; i < 3; ++i)
     {
-        size.addItem (170 + i, String (sz[i]) + (i == defSz ? "  (default)" : ""), true, cur == i);
+        size.addItem (170 + i, String (sz[i]) + (i == defSz ? "  (Default)" : ""), true, cur == i);
         defSizes.addItem (nhsize::idDefault + i, sz[i], true, i == defSz);
     }
     size.addSeparator();
-    size.addSubMenu ("Default size", defSizes);     // taille des nouvelles fenêtres, commune à toutes les instances
+    size.addSubMenu ("Default Size", defSizes);     // taille des nouvelles fenêtres, commune à toutes les instances
     for (int i = 0; i < 4; ++i) gl.addItem (180 + i, String ((i + 1) * 25) + " %", true, proc.glowIdx.load() == i);
     m.addSubMenu ("Presets", pres);
-    m.addSubMenu ("Reverb mode", md);
-    m.addSubMenu ("Era (color)", cl);
-    m.addItem (140, "Mix lock (presets keep the mix)", true, proc.mixLock.load());
-    m.addItem (141, "Clear reverb tail");
+    m.addSubMenu ("Reverb Mode", md);
+    m.addSubMenu ("Era (Color)", cl);
+    m.addItem (140, "Mix Lock (Presets Keep The Mix)", true, proc.mixLock.load());
+    m.addItem (141, "Clear Reverb Tail");
     m.addSeparator();
     m.addSubMenu ("MIDI", midi);
-    m.addSubMenu ("Plugin size", size);
-    m.addSubMenu ("Glow intensity", gl);
-    m.showMenuAsync (menuAt(), [this] (int r)
+    m.addSubMenu ("Plugin Size", size);
+    m.addSubMenu ("Glow Intensity", gl);
+    m.showMenuAsync (menuAt(), [this, alive = Component::SafePointer<Component> (this)] (int r)
     {
+        if (alive == nullptr) return;
         if (r >= 1 && r < 90) proc.loadFactoryPreset (r - 1);
         else if (r == 90) savePreset();
         else if (r == 91) loadPreset();
@@ -1585,6 +1587,7 @@ void LascauxEditor::timerCallback()
 {
     const double t = nowS();
     if ((void*) getPeer() != lastPeer || t - lastRendererCheck > 1.0) { useSoftwareRenderer(); trackHostWindow(); }
+    sizeKeeper.tick (*this, getWidth(), [this] { return scaleWidth (nhsize::openIndex ("Lascaux", proc.uiSizeIdx.load(), 3)); }, [this] (int) { setScaleIndex (nhsize::openIndex ("Lascaux", proc.uiSizeIdx.load(), 3)); });
     if (pendingSince > 0.0 && t - pendingSince > 1.5 && isShowing())
     {
         lastPeer = nullptr; useSoftwareRenderer(); repaint(); pendingSince = 0.0;
@@ -1594,6 +1597,7 @@ void LascauxEditor::timerCallback()
     auto& params = proc.getParameters();
     bool facade = false;
     const String nhStatus0 = status; const double nhStatusT0 = statusTime; const bool nhDirty0 = proc.presetDirty.load(); int nhChanged = 0;
+    const int serial = proc.presetSerial.load(); const bool presetLoaded = serial != lastPresetSerial; lastPresetSerial = serial;
     for (int i = 0; i < params.size() && i < (int) lastVals.size(); ++i)
     {
         const float v = params[i]->getValue();
@@ -1613,7 +1617,7 @@ void LascauxEditor::timerCallback()
             if (id != "power") proc.presetDirty = true;
         }
     }
-    if (nhChanged > 2)   // changement de preset (flèches, menu, A / B, MIDI) : le nom du preset, pas un réglage, ni étoile « modifié »
+    if (nhChanged > 2 || presetLoaded)   // changement de preset (flèches, menu, A / B, MIDI) : le nom du preset, pas un réglage, ni étoile « modifié »
     {
         proc.presetDirty = nhDirty0;
         if (nowS () - nhStatusT0 < 0.15) { status = nhStatus0; statusTime = nhStatusT0; }   // message voulu juste avant (A / B…)
@@ -1632,8 +1636,7 @@ void LascauxEditor::timerCallback()
         if (pi >= 0) showStatus ("CC " + String (ll) + "  " + proc.getParameters()[pi]->getName (40));
     }
 
-    const float target = (t - statusTime < 2.5) ? 1.0f : 0.0f;
-    const float na = target > statusAlpha ? jmin (target, statusAlpha + 0.28f) : jmax (target, statusAlpha - 0.11f);   // immobile une fois arrivé (sinon 100 / 89 % à chaque image = scintillement)
+    const float na = t - statusTime < 2.5 && status.isNotEmpty() ? 1.0f : 0.0f;       // ligne d'état sans fondu ; ensuite le nom revient, jamais d'écran vide
     if (std::abs (na - statusAlpha) > 0.001f || (na > 0.0f && status != lastStatusDrawn)) { statusAlpha = na; lastStatusDrawn = status; askRepaint (pill().expanded (4).toNearestInt()); }
     const bool pw = proc.pPower->load() > 0.5f;
     const float pg = pw ? jmin (1.0f, powerGlow + 0.45f) : jmax (0.0f, powerGlow - 0.28f);

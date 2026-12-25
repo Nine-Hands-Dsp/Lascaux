@@ -3,6 +3,7 @@
 #include "PluginProcessor.h"
 #include "NhMenu.h"
 #include "WindowMinSize.h"
+#include "NineHandsDefaultSize.h"
 #include "NhRackKnob.h"
 
 class LascauxEditor;
@@ -55,7 +56,7 @@ namespace LxUi
     private:
         LascauxEditor& ed;
         std::unique_ptr<ParameterAttachment> att;
-        float norm = 0.0f, dragStart = 0.0f, shownAngle = 0.0f, prevAngle = 0.0f, blur = 0.0f, blurDir = 1.0f;
+        float norm = 0.0f, dragStart = 0.0f, shownAngle = 0.0f, prevAngle = 0.0f;
         Image face;
         int facePx = 0;
         double lastActive = -100.0;
@@ -202,6 +203,7 @@ private:
     friend int main();                       // outil de captures (tools/render)
     void timerCallback() override;
     void setScaleIndex (int idx);
+    static int scaleWidth (int idx);               // largeur de la fenetre a chaque taille du menu
     void useSoftwareRenderer();
     void trackHostWindow();
     void prevNextPreset (int dir);
@@ -210,6 +212,8 @@ private:
 
     std::unique_ptr<juce::Drawable> logo;
     wiga::WindowMinSize hostLock;
+    nhsize::SizeKeeper sizeKeeper;
+    int lastPresetSerial = 0;
     void* lastPeer = nullptr;
     double lastRendererCheck = 0, lastPaint = 0, pendingSince = 0;
     std::unique_ptr<juce::FileChooser> chooser;

@@ -384,6 +384,7 @@ void LascauxProcessor::loadFactoryPreset (int index)
     currentPreset = index;
     presetName = fp.name;
     presetDirty = false;
+    ++presetSerial;
 }
 
 ValueTree LascauxProcessor::savePresetTree() const
@@ -405,13 +406,14 @@ void LascauxProcessor::loadPresetTree (const ValueTree& t, const String& name)
     presetName = name;
     currentPreset = -1;
     presetDirty = false;
+    ++presetSerial;
 }
 
 //==============================================================================
 void LascauxProcessor::getStateInformation (MemoryBlock& dest)
 {
     auto state = apvts.copyState();
-    state.setProperty ("uiSize", uiSizeIdx.load(), nullptr);
+    state.removeProperty ("uiSize", nullptr);
     state.setProperty ("glow", glowIdx.load(), nullptr);
     state.setProperty ("mixLock", mixLock.load(), nullptr);
     state.setProperty ("preset", currentPreset.load(), nullptr);
@@ -433,13 +435,12 @@ void LascauxProcessor::setStateInformation (const void* data, int size)
         auto t = ValueTree::fromXml (*xml);
         if (! t.isValid()) return;
         apvts.replaceState (t);
-        uiSizeIdx     = (int) t.getProperty ("uiSize", -1);
-        uiSizeIdx = -1;   // NINEHANDS_SIZE_SESSION : la fenetre rouvre a la taille par defaut du plugin (taille de l'instance gardee pendant la session seulement)
         glowIdx       = jlimit (0, 3, (int) t.getProperty ("glow", 3));
         mixLock       = (bool) t.getProperty ("mixLock", false);
         currentPreset = (int) t.getProperty ("preset", 0);
         presetName    = t.getProperty ("presetName", "Default").toString();
         presetDirty   = (bool) t.getProperty ("presetDirty", false);
+        ++presetSerial;
         for (auto& x : ccMap) x = -1;
         for (auto& e : StringArray::fromTokens (t.getProperty ("midiMap").toString(), ";", ""))
         {
