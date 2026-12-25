@@ -3,6 +3,7 @@
 #include <juce_dsp/juce_dsp.h>
 #include <atomic>
 #include "VerbDsp.h"
+#include "NineHandsSize.h"
 
 //==============================================================================
 //  Lascaux (Nine Hands DSP) : reverb algorithmique de studio (modes, couleurs 1970s / 1980s / NOW),
@@ -64,7 +65,7 @@ public:
     std::atomic<int> scopeWrite { 0 };
 
     //------------------------------------------------------------------ réglages d'interface (enregistrés avec le projet)
-    std::atomic<int> uiSizeIdx { -1 };    // -1 = taille par défaut (60 %)
+    NineHandsSize::OwnSize ownSize;          // taille choisie pour cette fenêtre, enregistrée avec le projet
     std::atomic<int> glowIdx { 3 };       // 25 / 50 / 75 / 100 %
     std::atomic<bool> mixLock { false };  // les presets ne touchent plus au MIX
     std::atomic<int> currentPreset { 0 };

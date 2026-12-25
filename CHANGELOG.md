@@ -1,5 +1,11 @@
 # Lascaux - historique des modifications
 
+## 1.3.0 (25 déc. 2026)
+- La fenêtre s'ouvre tout de suite à la bonne taille : la taille par défaut choisie, jamais une autre avant.
+- Une taille changée dans une fenêtre (menu Plugin Size ou coin tiré à la souris) est gardée, à la taille exacte, et enregistrée avec le projet.
+- Default Size : une taille par défaut pour ce plugin (This Plugin) ou pour tous les plugins NINE HANDS | DSP (All My Plugins). Le dernier choix gagne : il s'applique à toutes les fenêtres, dans tous les projets.
+- Un preset rappelé ou une annulation ne change jamais la taille d'une fenêtre.
+
 ## 1.2.0 (25 déc. 2026)
 - Temps de déclin juste : le RT60 mesuré suit le réglage (écart moyen de 4 %, contre 10 % avant ; rooms, chambers et Echo Chamber ne sonnent plus plus longs que réglé). Les valeurs de l'écran (RT60 1 kHz, graves, aigus, courbe DECAY / FREQUENCY) correspondent maintenant au son.
 - Déclins courts : avec beaucoup d'ATTACK, un DECAY court reste court.

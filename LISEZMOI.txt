@@ -1,4 +1,4 @@
-LASCAUX v1.2.0 (Nine Hands DSP) : compiler en local
+LASCAUX v1.3.0 (Nine Hands DSP) : compiler en local
 ======================================================
 
 Ce qu'il faut installer
