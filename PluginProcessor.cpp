@@ -16,6 +16,18 @@ static String hzText (float v)
     return String ((int) std::round (v)) + " Hz";
 }
 
+const StringArray& LascauxProcessor::syncNames()
+{
+    static const StringArray n { "Off", "1/64", "1/32", "1/16T", "1/16", "1/8T", "1/16D", "1/8", "1/4T", "1/8D", "1/4" };
+    return n;
+}
+
+double LascauxProcessor::syncBeats (int idx)
+{
+    static const double b[] = { 0.0, 1.0 / 16, 1.0 / 8, 1.0 / 6, 1.0 / 4, 1.0 / 3, 3.0 / 8, 1.0 / 2, 2.0 / 3, 3.0 / 4, 1.0 };
+    return b[jlimit (0, 10, idx)];
+}
+
 static String secText (float v)
 {
     if (v < 1.0f) return String ((int) std::round (v * 1000.0f)) + " ms";
@@ -56,6 +68,11 @@ AudioProcessorValueTreeState::ParameterLayout LascauxProcessor::createLayout()
     add (std::make_unique<AudioParameterChoice> (ParameterID { "mode", 1 }, "Mode", modes, 0));
     add (std::make_unique<AudioParameterChoice> (ParameterID { "color", 1 }, "Color", StringArray { "1970s", "1980s", "NOW" }, 1));
     add (std::make_unique<AudioParameterBool> (ParameterID { "power", 1 }, "Power", true));
+    // 1.2.0 : DUCK (le wet s'efface sous le son direct), FREEZE (queue tenue), pré-délai calé sur le tempo
+    add (std::make_unique<F> (ParameterID { "duck", 2 }, "Duck", NormalisableRange<float> (0.0f, 24.0f, 0.01f), 0.0f,
+                              A().withStringFromValueFunction ([] (float v, int) { return v < 0.05f ? String ("Off") : "-" + String (v, 1) + " dB"; })));
+    add (std::make_unique<AudioParameterBool> (ParameterID { "freeze", 2 }, "Freeze", false));
+    add (std::make_unique<AudioParameterChoice> (ParameterID { "presync", 2 }, "Predelay Sync", syncNames(), 0));
     return l;
 }
 
@@ -70,6 +87,7 @@ LascauxProcessor::LascauxProcessor()
     pEarly = P ("earlydiff"); pLate = P ("latediff"); pRate = P ("modrate"); pDepth = P ("moddepth");
     pHiCut = P ("highcut"); pLoCut = P ("lowcut"); pBassMult = P ("bassmult"); pBassX = P ("bassxover");
     pHiShelf = P ("highshelf"); pHiFreq = P ("highfreq"); pWidth = P ("width"); pMode = P ("mode"); pColor = P ("color"); pPower = P ("power");
+    pDuck = P ("duck"); pFreeze = P ("freeze"); pSync = P ("presync");
     for (int i = 0; i < 128; ++i) { ccMap[i] = -1; ccMin[i] = 127; ccMax[i] = 0; }
     for (int i = 0; i < kMaxParams; ++i) { pendingValue[i] = 0.0f; pendingSet[i] = false; }
     jassert (getParameters().size() <= kMaxParams);
@@ -87,6 +105,7 @@ bool LascauxProcessor::isBusesLayoutSupported (const BusesLayout& l) const
 
 double LascauxProcessor::getTailLengthSeconds() const
 {
+    if (pFreeze->load() > 0.5f) return 600.0;          // FREEZE : la queue tient (≈ 10 min)
     return (double) pDecay->load() * 1.6 + (double) pPre->load() * 0.001 + 0.5;
 }
 
@@ -111,6 +130,7 @@ void LascauxProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     sPre = std::round (pPre->load() * 0.001 * sr); sMix = pMix->load() * 0.01; sWidth = pWidth->load() * 0.01;
     sLo = pLoCut->load(); sHi = pHiCut->load();
     sPow = pPower->load() > 0.5f ? 1.0 : 0.0; clearGain = 1.0; clearState = 0;
+    duckEnv = 0.0; duckG = 1.0; bpm = 120.0;
     for (int ch = 0; ch < 2; ++ch) { loF[ch].reset(); hiF[ch].reset(); loF[ch].set (sLo, sr); hiF[ch].set (sHi, sr); }
 }
 
@@ -164,6 +184,18 @@ void LascauxProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& mid
     if (clearRequest.exchange (false) && clearState == 0) clearState = 1;
     const auto ctl = currentControls();
     eng[0].setControls (ctl); eng[1].setControls (ctl);
+    const bool frz = pFreeze->load() > 0.5f;
+    eng[0].setFreeze (frz); eng[1].setFreeze (frz);
+    freezeActive = frz && ! vm::spec ((int) pMode->load()).nonlin;
+
+    // pré-délai calé sur le tempo de l'hôte (500 ms au plus)
+    const int syncIdx = jlimit (0, 10, (int) pSync->load());
+    if (syncIdx > 0)
+        if (auto* ph = getPlayHead())
+            if (auto pos = ph->getPosition())
+                if (auto b = pos->getBpm()) if (*b > 1.0) bpm = *b;
+    const double preMs = syncIdx > 0 ? jmin (500.0, syncBeats (syncIdx) * 60000.0 / bpm) : (double) pPre->load();
+    syncedPreMs = (float) preMs;
 
     const float* inL = buffer.getReadPointer (0);
     const float* inR = buffer.getReadPointer (numIn > 1 ? 1 : 0);
@@ -171,7 +203,10 @@ void LascauxProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& mid
     float* outR = buffer.getWritePointer (numOut > 1 ? 1 : 0);
 
     const double aS = 1.0 - std::exp (-1.0 / (0.03 * sr)), aP = 1.0 - std::exp (-1.0 / (0.12 * sr));
-    const double preT = std::round (pPre->load() * 0.001 * sr), mixT = pMix->load() * 0.01, widthT = pWidth->load() * 0.01;
+    const double preT = std::round (preMs * 0.001 * sr), mixT = pMix->load() * 0.01, widthT = pWidth->load() * 0.01;
+    // DUCK : suiveur d'enveloppe du son direct (attaque 3 ms, relâche 280 ms) ; réduction pleine dès -12 dBFS en entrée
+    const double duckAmt = pDuck->load();
+    const double dAtt = 1.0 - std::exp (-1.0 / (0.003 * sr)), dRel = 1.0 - std::exp (-1.0 / (0.28 * sr)), dGs = 1.0 - std::exp (-1.0 / (0.01 * sr));
     const double loT = pLoCut->load(), hiT = pHiCut->load();
     const bool loOn = loT > 10.05, hiOn = hiT < 19900.0;
     const int P = preBuf.getNumSamples();
@@ -254,6 +289,20 @@ void LascauxProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& mid
         const double mid = 0.5 * (wl + wr), side = 0.5 * (wl - wr) * sWidth;
         wl = mid + side; wr = mid - side;
 
+        // DUCK
+        {
+            const double pk = jmax (std::abs (xl), std::abs (xr));
+            duckEnv += (pk - duckEnv) * (pk > duckEnv ? dAtt : dRel);
+            double gT = 1.0;
+            if (duckAmt > 0.05)
+            {
+                const double envDb = 20.0 * std::log10 (duckEnv + 1.0e-9);
+                gT = std::pow (10.0, -duckAmt * jlimit (0.0, 1.0, (envDb + 42.0) / 30.0) / 20.0);
+            }
+            duckG += (gT - duckG) * dGs;
+            wl *= duckG; wr *= duckG;
+        }
+
         // MIX à puissance constante
         wl *= clearGain; wr *= clearGain;
         const double gW = std::sin (0.5 * kPiD * sMix), gD = std::cos (0.5 * kPiD * sMix);
@@ -273,6 +322,7 @@ void LascauxProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& mid
     auto bump = [] (std::atomic<float>& a, float v) { float o = a.load(); while (v > o && ! a.compare_exchange_weak (o, v)) {} };
     bump (inPeak[0], pkIn[0]); bump (inPeak[1], pkIn[1]); bump (outPeak[0], pkOut[0]); bump (outPeak[1], pkOut[1]); bump (wetPeak, pkWet);
     wetRms = (float) std::sqrt (wetSum / n);
+    duckGr = (float) (-20.0 * std::log10 (jmax (1.0e-6, duckG)));
 }
 
 //==============================================================================
@@ -323,7 +373,7 @@ void LascauxProcessor::setParam (const String& id, float realValue)
 //==============================================================================
 const std::vector<LascauxProcessor::FactoryPreset>& LascauxProcessor::factoryPresets()
 {
-    // mode : voir vm::specs() (0 Concert Hall ... 19 Palace, 20 140 Steel Plate ... 28 Spring Tank) ; color : 0 1970s, 1 1980s, 2 NOW
+    // mode : voir vm::specs() (0 Concert Hall ... 19 Palace, 20 Steel Plate ... 28 Spring Tank, 29 Retro Chamber, 30 Retro Hall) ; color : 0 1970s, 1 1980s, 2 NOW
     static const std::vector<FactoryPreset> p = {
         { "Default",                {} },
         { "Big Vocal Hall",         { { "mode", 0 }, { "color", 1 }, { "decay", 3.2f }, { "size", 70 }, { "predelay", 28 }, { "highcut", 7500 }, { "lowcut", 120 }, { "mix", 25 } } },
@@ -347,20 +397,27 @@ const std::vector<LascauxProcessor::FactoryPreset>& LascauxProcessor::factoryPre
         { "Neutral Glue",           { { "mode", 17 }, { "color", 2 }, { "decay", 1.4f }, { "size", 40 }, { "moddepth", 30 }, { "mix", 15 } } },
         { "Cathedral",              { { "mode", 18 }, { "color", 2 }, { "decay", 9.0f }, { "size", 95 }, { "predelay", 40 }, { "highcut", 7000 }, { "mix", 35 } } },
         { "Palace",                 { { "mode", 19 }, { "color", 2 }, { "decay", 3.0f }, { "size", 75 }, { "mix", 25 } } },
-        { "140 Vocal Plate",        { { "mode", 20 }, { "color", 2 }, { "decay", 2.0f }, { "size", 60 }, { "predelay", 30 }, { "lowcut", 200 }, { "highshelf", -2 }, { "mix", 22 } } },
-        { "140 Snare Plate",        { { "mode", 20 }, { "color", 2 }, { "decay", 1.4f }, { "size", 50 }, { "lowcut", 250 }, { "mix", 28 } } },
-        { "250 Dream",              { { "mode", 21 }, { "color", 1 }, { "decay", 4.5f }, { "size", 75 }, { "predelay", 20 }, { "mix", 30 } } },
-        { "224 Large Hall",         { { "mode", 22 }, { "color", 0 }, { "decay", 3.4f }, { "size", 80 }, { "predelay", 24 }, { "mix", 26 } } },
-        { "480 Random Hall",        { { "mode", 23 }, { "color", 1 }, { "decay", 2.8f }, { "size", 72 }, { "predelay", 22 }, { "lowcut", 120 }, { "mix", 24 } } },
-        { "480 Ballad Hall",        { { "mode", 23 }, { "color", 2 }, { "decay", 4.2f }, { "size", 85 }, { "predelay", 45 }, { "highcut", 8000 }, { "mix", 26 } } },
-        { "RMX Drum Ambience",      { { "mode", 24 }, { "color", 1 }, { "decay", 0.6f }, { "size", 35 }, { "attack", 20 }, { "mix", 30 } } },
-        { "RMX Nonlin 80s Snare",   { { "mode", 25 }, { "color", 1 }, { "decay", 1.1f }, { "size", 25 }, { "attack", 10 }, { "lowcut", 150 }, { "mix", 35 } } },
-        { "M7 Concert Hall",        { { "mode", 26 }, { "color", 2 }, { "decay", 2.9f }, { "size", 80 }, { "predelay", 24 }, { "highcut", 12000 }, { "mix", 22 } } },
-        { "M7 Vocal Hall",          { { "mode", 26 }, { "color", 2 }, { "decay", 2.1f }, { "size", 60 }, { "predelay", 35 }, { "lowcut", 180 }, { "mix", 18 } } },
+        { "Steel Vocal Plate",        { { "mode", 20 }, { "color", 2 }, { "decay", 2.0f }, { "size", 60 }, { "predelay", 30 }, { "lowcut", 200 }, { "highshelf", -2 }, { "mix", 22 } } },
+        { "Steel Snare Plate",        { { "mode", 20 }, { "color", 2 }, { "decay", 1.4f }, { "size", 50 }, { "lowcut", 250 }, { "mix", 28 } } },
+        { "First Digital Dream",              { { "mode", 21 }, { "color", 1 }, { "decay", 4.5f }, { "size", 75 }, { "predelay", 20 }, { "mix", 30 } } },
+        { "Grain Large Hall",         { { "mode", 22 }, { "color", 0 }, { "decay", 3.4f }, { "size", 80 }, { "predelay", 24 }, { "mix", 26 } } },
+        { "Studio Random Hall",        { { "mode", 23 }, { "color", 1 }, { "decay", 2.8f }, { "size", 72 }, { "predelay", 22 }, { "lowcut", 120 }, { "mix", 24 } } },
+        { "Studio Ballad Hall",        { { "mode", 23 }, { "color", 2 }, { "decay", 4.2f }, { "size", 85 }, { "predelay", 45 }, { "highcut", 8000 }, { "mix", 26 } } },
+        { "Drum Ambience"     ,      { { "mode", 24 }, { "color", 1 }, { "decay", 0.6f }, { "size", 35 }, { "attack", 20 }, { "mix", 30 } } },
+        { "Nonlin 80s Snare"    ,   { { "mode", 25 }, { "color", 1 }, { "decay", 1.1f }, { "size", 25 }, { "attack", 10 }, { "lowcut", 150 }, { "mix", 35 } } },
+        { "Modern Concert Hall",        { { "mode", 26 }, { "color", 2 }, { "decay", 2.9f }, { "size", 80 }, { "predelay", 24 }, { "highcut", 12000 }, { "mix", 22 } } },
+        { "Modern Vocal Hall",          { { "mode", 26 }, { "color", 2 }, { "decay", 2.1f }, { "size", 60 }, { "predelay", 35 }, { "lowcut", 180 }, { "mix", 18 } } },
         { "Studio Echo Chamber",    { { "mode", 27 }, { "color", 2 }, { "decay", 1.9f }, { "size", 55 }, { "predelay", 12 }, { "mix", 25 } } },
         { "Surf Spring",            { { "mode", 28 }, { "color", 2 }, { "decay", 2.2f }, { "size", 50 }, { "mix", 35 } } },
         { "70s Lo-Fi Plate",        { { "mode", 2 }, { "color", 0 }, { "decay", 2.5f }, { "size", 60 }, { "mix", 28 } } },
         { "Guitar Ambient Wash",    { { "mode", 6 }, { "color", 2 }, { "decay", 14.0f }, { "size", 100 }, { "attack", 75 }, { "moddepth", 70 }, { "lowcut", 150 }, { "mix", 40 } } },
+        { "Retro Chamber Vocal",    { { "mode", 29 }, { "color", 1 }, { "decay", 1.6f }, { "size", 55 }, { "predelay", 20 }, { "lowcut", 160 }, { "highcut", 9500 }, { "mix", 22 } } },
+        { "Retro Chamber Short",    { { "mode", 29 }, { "color", 0 }, { "decay", 0.45f }, { "size", 35 }, { "lowcut", 120 }, { "mix", 25 } } },
+        { "Retro Hall Strings",     { { "mode", 30 }, { "color", 1 }, { "decay", 3.6f }, { "size", 80 }, { "predelay", 30 }, { "highcut", 9000 }, { "mix", 28 } } },
+        { "Retro Hall Synth Pad",   { { "mode", 30 }, { "color", 0 }, { "decay", 9.0f }, { "size", 100 }, { "moddepth", 70 }, { "mix", 38 } } },
+        { "Ducked Vocal Hall",      { { "mode", 23 }, { "color", 2 }, { "decay", 2.6f }, { "size", 70 }, { "predelay", 24 }, { "lowcut", 180 }, { "duck", 8 }, { "mix", 26 } } },
+        { "Ducked Guitar Plate",    { { "mode", 11 }, { "color", 2 }, { "decay", 2.4f }, { "size", 55 }, { "lowcut", 150 }, { "duck", 10 }, { "mix", 30 } } },
+        { "Synced Slap Room",       { { "mode", 12 }, { "color", 1 }, { "decay", 0.8f }, { "size", 35 }, { "presync", 4 }, { "lowcut", 150 }, { "mix", 22 } } },
     };
     return p;
 }
@@ -375,7 +432,7 @@ void LascauxProcessor::loadFactoryPreset (int index)
     const bool lock = mixLock.load();
     for (auto* p : getParameters())
         if (auto* wp = dynamic_cast<AudioProcessorParameterWithID*> (p))
-            if (! (lock && wp->paramID == "mix") && wp->paramID != "power")
+            if (! (lock && wp->paramID == "mix") && wp->paramID != "power" && wp->paramID != "freeze")
             {
                 p->beginChangeGesture(); p->setValueNotifyingHost (p->getDefaultValue()); p->endChangeGesture();
             }
@@ -401,7 +458,7 @@ void LascauxProcessor::loadPresetTree (const ValueTree& t, const String& name)
     const bool lock = mixLock.load();
     for (auto* p : getParameters())
         if (auto* wp = dynamic_cast<AudioProcessorParameterWithID*> (p))
-            if (t.hasProperty (wp->paramID) && ! (lock && wp->paramID == "mix") && wp->paramID != "power")
+            if (t.hasProperty (wp->paramID) && ! (lock && wp->paramID == "mix") && wp->paramID != "power" && wp->paramID != "freeze")
                 p->setValueNotifyingHost ((float) t[wp->paramID]);
     presetName = name;
     currentPreset = -1;

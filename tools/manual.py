@@ -114,8 +114,8 @@ f = [NextPageTemplate("p"), Spacer(1, 1), PageBreak()]
 
 # ---------- 1. Présentation ----------
 f.append(P("1. Présentation", "h1"))
-f += [P("<b>Lascaux</b> est une reverb algorithmique de studio. Elle reprend l'esprit : ses 20 modes de reverb, ses trois couleurs d'époque (<b>1970s</b>, <b>1980s</b>, <b>NOW</b>) et tous ses réglages. Elle y ajoute <b>9 reverbs célèbres des grands studios</b> : la plaque d'acier de 1957, la première reverb numérique de 1976, les halls 224 et 480, l'ambiance et le programme non linéaire, le hall haut de gamme M7, la chambre d'écho en béton et le ressort."),
-      P("Le moteur est un réseau de 16 lignes à retard en rétroaction, avec une matrice sans perte, des lignes modulées et un amortissement en trois bandes. Cet amortissement est calculé pour que le temps de déclin mesuré soit celui affiché : pour 2,0 s demandées, on mesure entre 2,0 et 2,2 s dans tous les modes et toutes les couleurs. Les réflexions précoces, la diffusion, la modulation et la montée de la queue changent avec chaque mode."),
+f += [P("<b>Lascaux</b> est une reverb algorithmique de studio : <b>22 modes VINTAGE</b> qui retrouvent le son des reverbs numériques des années 70 et 80, trois couleurs d'époque (<b>1970s</b>, <b>1980s</b>, <b>NOW</b>), et <b>9 reverbs de légende des grands studios</b> : plaque d'acier, premières reverbs numériques, halls, ambiance et programme non linéaire de batterie, hall haut de gamme moderne, chambre d'écho en béton et ressort."),
+      P("Le moteur est un réseau de 16 lignes à retard en rétroaction, avec une matrice sans perte, des lignes modulées et un amortissement en trois bandes. Cet amortissement est calculé sur la longueur réelle de chaque tour de boucle : le temps de déclin mesuré est celui affiché (écart moyen de 4 %, de 0,3 à 3 s). Tous les modes et toutes les époques sortent au même niveau, à 0,5 dB près. Les réflexions précoces, la diffusion, la modulation et la montée de la queue changent avec chaque mode."),
       P("Il s'agit d'une interprétation de NINE HANDS | DSP, construite d'après le comportement et le son connus de ces machines, et non d'après leur code, qui n'est pas public.", "small")]
 
 # ---------- 2. Installation ----------
@@ -125,34 +125,34 @@ f.append(P("Téléchargez <b>Lascaux-VST3-Windows.zip</b>, décompressez-le et c
 f.append(P("macOS", "h2"))
 f.append(P("Téléchargez <b>Lascaux-VST3-macOS.zip</b>, décompressez-le et copiez <b>Lascaux.vst3</b> dans <b>~/Library/Audio/Plug-Ins/VST3</b> (binaire universel Apple Silicon et Intel). Le plugin est signé ad hoc : au premier lancement, autorisez-le si besoin dans Réglages Système &gt; Confidentialité et sécurité."))
 f.append(P("Dans Reaper", "h2"))
-f.append(P("Options &gt; Preferences &gt; Plug-ins &gt; VST : <b>Re-scan</b>. Lascaux apparaît sous le nom <b>Lascaux (NINE HANDS | DSP)</b>. Il accepte une entrée mono ou stéréo et sort toujours en stéréo. Il n'ajoute aucune latence."))
+f.append(P("Options &gt; Preferences &gt; Plug-ins &gt; VST : <b>Re-scan</b>. Lascaux apparaît sous le nom <b>Lascaux (Nine Hands DSP)</b>, dans le dossier <b>Nine Hands DSP</b>. Il accepte une entrée mono ou stéréo et sort toujours en stéréo. Il n'ajoute aucune latence."))
 f.append(PageBreak())
 
 # ---------- 3. Façade ----------
 f.append(P("3. La façade", "h1"))
-f.append(img(ann1, W * 0.86)); f.append(Spacer(1, 2 * mm))
+f.append(img(ann1, W * 0.76)); f.append(Spacer(1, 1 * mm))
 f.append(table([["N°", "Élément", "Rôle"],
       ["1", "Barre de presets", "Flèches : preset précédent / suivant ; clic sur le nom : liste des presets. Devient la ligne d'état pendant un réglage."],
       ["2", "Interrupteur général", "Allume ou contourne Lascaux (fondu de 30 ms vers le son direct). Clic droit : MIDI Learn."],
-      ["3", "MODES", "Les 29 modes en deux onglets, VINTAGE et STUDIO LEGENDS, avec leur époque ou leur année. Clic sur un mode pour le choisir ; clic droit : liste complète et MIDI Learn."],
+      ["3", "MODES", "Les 31 modes en deux onglets, VINTAGE et STUDIO LEGENDS, avec leur époque ou leur année. Clic sur un mode pour le choisir ; clic droit : liste complète et MIDI Learn."],
       ["4", "Fiche du mode", "Nom, inspiration, caractère et étiquette technique (type d'espace, modulation, dispersion) ; en dessous, l'époque choisie (ERA)."],
       ["5", "Carte du déclin", "La vraie réponse impulsionnelle du moteur, recalculée à chaque réglage (section 5)."],
       ["6", "DECAY / FREQUENCY", "Le temps de déclin selon la fréquence, avec quatre poignées pour les graves, les aigus et les coupe-bas / coupe-haut (section 5)."],
       ["7", "SPACE & MOTION", "Le spectre de la reverb en direct."],
       ["8", "Vu-mètres", "IN (entrée L / R), WET (reverb seule), OUT (sortie L / R), crêtes maintenues 1,5 s et valeur de crête en dessous."],
-      ["9", "Déclin", "RT60 à 1 kHz (ou longueur du gate en Nonlin), RT60 mesuré sur la réponse impulsionnelle, déclin à 150 Hz et à 8 kHz, pré-délai, largeur de sortie."],
-      ["10", "CLEAR", "Coupe la queue de reverb en 15 ms et repart à vide : pratique entre deux morceaux ou après une très longue queue."],
+      ["9", "Déclin", "RT60 à 1 kHz (ou longueur du gate en Nonlin), RT60 mesuré sur la réponse impulsionnelle, déclin à 150 Hz et à 8 kHz, pré-délai (SYNC et la valeur de note quand il suit le tempo), largeur de sortie et réduction du DUCK en direct."],
+      ["10", "FREEZE et CLEAR", "FREEZE tient la queue indéfiniment (HOLDING) : l'entrée se ferme, vous pouvez jouer par-dessus la nappe ; second clic pour la relâcher. Clic droit : MIDI Learn (pédale du pédalier). Sans effet en Nonlin. CLEAR coupe la queue en 15 ms et repart à vide."],
       ["11", "DECAY", "Temps de déclin (RT60) des médiums, de 0,1 à 100 s. En Nonlin, longueur du gate."],
       ["12", "Époque (COLOR)", "1970s, 1980s ou NOW (section 4), avec l'explication à côté. Les graphes de l'écran prennent la teinte de l'époque : ambre, vert, violet."],
-      ["13", "Rangée de potards", "PREDELAY (0 à 500 ms), SIZE (taille de l'espace), ATTACK (montée et équilibre réflexions / queue), EARLY DIFF et LATE DIFF (diffusion des réflexions et de la queue), MOD RATE (0,01 à 10 Hz) et MOD DEPTH (modulation), LOW CUT et HIGH CUT (12 dB/oct, sur la reverb seule)."],
-      ["14", "MIX et WIDTH", "MIX : mélange son direct / reverb à puissance constante. WIDTH : largeur stéréo de la reverb, de 0 (mono) à 150 %."],
+      ["13", "Rangée de potards", "PREDELAY (0 à 500 ms, ou calé sur le tempo : clic droit &gt; Tempo Sync, de 1/64 à 1/4 avec triolets et pointées), SIZE (taille de l'espace), ATTACK (montée et équilibre réflexions / queue), EARLY DIFF et LATE DIFF (diffusion des réflexions et de la queue), MOD RATE (0,01 à 10 Hz) et MOD DEPTH (modulation), LOW CUT et HIGH CUT (12 dB/oct, sur la reverb seule)."],
+      ["14", "MIX, DUCK et WIDTH", "MIX : mélange son direct / reverb à puissance constante. DUCK : la reverb s'efface sous le son direct (jusqu'à −24 dB) et revient dans les silences : une voix ou un solo reste net, la queue remplit les respirations. WIDTH : largeur stéréo de la reverb, de 0 (mono) à 150 %."],
       ["15", "MIX LOCK, WET ONLY, MONO", "MIX LOCK : les presets gardent votre MIX. WET ONLY : passe le MIX à 100 % (second clic : revient au réglage précédent). MONO : reverb mono (second clic : largeur précédente)."]],
       [9 * mm, 32 * mm, W - 41 * mm]))
 
 # ---------- 4. Modes et couleurs ----------
 f.append(PageBreak())
-f.append(P("4. Les 29 modes et les 3 couleurs", "h1"))
-f.append(P("VINTAGE : l'esprit des modes", "h2"))
+f.append(P("4. Les 31 modes et les 3 couleurs", "h1"))
+f.append(P("VINTAGE : les reverbs numériques des années 70 et 80", "h2"))
 f.append(table([["Mode", "Caractère"],
       ["Concert Hall", "Hall de la fin des années 70 et du début des années 80 : image immense, densité réglable de clairsemée à très dense, chorus riche."],
       ["Bright Hall", "Concert Hall plus brillant dès l'attaque, chorus plus profond."],
@@ -162,7 +162,7 @@ f.append(table([["Mode", "Caractère"],
       ["Random Space", "Hall aléatoire de la fin des années 80, très diffusé : profond, large, attaque lente."],
       ["Chorus Space", "Random Space avec une modulation en chorus."],
       ["Ambience", "Réflexions précoces qui bougent dans le temps, plus une queue ; ATTACK règle l'équilibre."],
-      ["Sanctuary", "Reverb numérique allemande des années 70 : réflexions distinctes, montée rapide, son désaccordé, réduction de bits."],
+      ["Sanctuary", "Reverb numérique européenne des années 70 : réflexions distinctes, montée rapide, son désaccordé, réduction de bits."],
       ["Dirty Hall", "Artefacts du début des années 80 : hall chaud, granuleux, brut."],
       ["Dirty Plate", "Plaque numérique ancienne avec les artefacts Dirty : large, reflet métallique."],
       ["Smooth Plate", "Plaque moderne et transparente : déclin lisse à toutes les tailles, sans reflet métallique."],
@@ -173,17 +173,19 @@ f.append(table([["Mode", "Caractère"],
       ["Chaotic Chamber", "Chambre sans dimension, wow &amp; flutter et légère saturation de bande."],
       ["Chaotic Neutral", "Architecture sans couleur avec modulation chaotique : sonne comme l'entrée, avec de la reverb."],
       ["Cathedral", "Grand mais clair, chute réaliste des aigus, modulation d'ensemble."],
-      ["Palace", "Simulateur de pièce des années 80, plus dense : ouvert et réaliste, de la pièce à la cathédrale."]],
+      ["Palace", "Simulateur de pièce des années 80, plus dense : ouvert et réaliste, de la pièce à la cathédrale."],
+      ["Retro Chamber", "Chambre de la fin des années 70, reconstruite : diffusion imbriquée, modulation riche et égale, déclins courts nets, filtre d'ouverture en 1970s et 1980s."],
+      ["Retro Hall", "Hall du milieu des années 80, reconstruit : ouvert et spacieux, moins métallique, déclin précis même très court, filtre d'ouverture en 1970s et 1980s."]],
       [32 * mm, W - 32 * mm]))
 f.append(P("STUDIO LEGENDS : les reverbs des grands studios", "h2"))
-f.append(table([["Mode", "Inspiré de", "Caractère"],
-      ["140 Steel Plate", "Plaque d'acier allemande (1957)", "Attaque dense instantanée, dispersion qui chatoie, graves courts comme une vraie plaque."],
-      ["250 Digital", "Première reverb numérique (1976)", "Sombre (bande limitée à 12 kHz), dense, mouvement d'ensemble riche, réduction de bits."],
-      ["224 Hall", "Hall numérique américain (1978)", "Queue granuleuse et chorusée : le son de la fin des années 70."],
-      ["480 Hall", "Random Hall de 1986", "Poli, large, modulation aléatoire : la référence de la pop et du cinéma."],
-      ["RMX Ambience", "Reverb britannique de 1981", "Champ précoce dense et mobile qui épaissit batterie et voix."],
-      ["RMX Nonlin", "Programme non linéaire (1981)", "Le gate de caisse claire des années 80, reverse avec beaucoup d'ATTACK."],
-      ["M7 Hall", "Hall haut de gamme moderne (2007)", "Ultra dense, lisse, presque sans modulation : déclin quasi naturel."],
+f.append(table([["Mode", "Époque", "Caractère"],
+      ["Steel Plate", "Plaque d'acier des années 50", "Attaque dense instantanée, dispersion qui chatoie, graves courts comme une vraie plaque."],
+      ["First Digital", "Premières reverbs numériques (milieu des années 70)", "Sombre (bande limitée à 12 kHz), dense, mouvement d'ensemble riche, réduction de bits."],
+      ["Grain Hall", "Hall numérique de la fin des années 70", "Queue granuleuse et chorusée : le son de la fin des années 70."],
+      ["Studio Hall", "Hall aléatoire du milieu des années 80", "Poli, large, modulation aléatoire : la référence de la pop et du cinéma."],
+      ["Drum Ambience", "Ambiance du début des années 80", "Champ précoce dense et mobile qui épaissit batterie et voix."],
+      ["Drum Nonlin", "Programme non linéaire du début des années 80", "Le gate de caisse claire des années 80, reverse avec beaucoup d'ATTACK."],
+      ["Modern Hall", "Hall haut de gamme moderne", "Ultra dense dès les premières réflexions, lisse, presque sans modulation : déclin quasi naturel."],
       ["Echo Chamber", "Chambres d'écho en béton des studios historiques", "Haut-parleur, pièce et micros : dense, sans modulation, bande 80 Hz - 9,5 kHz."],
       ["Spring Tank", "Bac à ressorts (studio et ampli)", "Dispersion en « chirp », goutte d'eau du ressort, bande de 140 Hz à 4,8 kHz."]],
       [30 * mm, 46 * mm, W - 76 * mm]))
@@ -192,37 +194,37 @@ f.append(KeepTogether([P("Les trois couleurs d'époque", "h2"), img(eras, W), Sp
       ["1980s", "Pleine bande, mais la modulation reste sombre et bruitée (pas de 8 échantillons, légère gigue), interpolation linéaire, calcul 13 bits à gain variable : le grain des machines des années 80."],
       ["NOW", "Pleine bande, double précision, interpolation passe-tout des lignes (gain exactement 1 : les aigus ne s'usent pas à chaque passage dans la boucle, le déclin à 12 kHz est le même qu'à 1 kHz), modulation propre à chaque échantillon : le son le plus net."]],
       [20 * mm, W - 20 * mm]),
-      P("La réduction de bits garde 11 ou 13 bits de mantisse : elle donne du grain sans raccourcir la queue ni faire « tourner en rond » le signal. Le temps de déclin reste le même dans les trois couleurs, et le niveau varie de moins de 0,5 dB.", "small")]))
+      P("La réduction de bits garde 11 ou 13 bits de mantisse : elle donne du grain sans raccourcir la queue ni faire « tourner en rond » le signal. Le temps de déclin reste le même dans les trois couleurs, et changer de mode ou d'époque ne change pas le volume (égalisation de niveau, à 0,5 dB près).", "small")]))
 
 # ---------- 5. Écran ----------
 f.append(P("5. L'écran", "h1"))
 f.append(img(screen, W * 0.8))
 f += bullets(["<b>Carte du déclin</b> : la réponse impulsionnelle réelle de Lascaux, calculée en arrière-plan par le moteur lui-même à chaque réglage (mode, couleur, taille, déclin, diffusion…). On y lit le son direct (DRY), le pré-délai (PRE), les premières réflexions (points), la queue, et la ligne pointillée du <b>RT60 mesuré</b>, aussi affiché à droite.",
-              "<b>DECAY / FREQUENCY</b> : le temps de déclin de 20 Hz à 20 kHz, calculé avec les filtres exacts de la boucle. Poignée de gauche (rond) : fréquence de transition du grave (Bass Xover, 100 Hz à 2 kHz) à l'horizontale, multiplicateur de déclin du grave (Bass Mult, 0,25x à 4x) à la verticale. Poignée de droite (rond) : fréquence d'amortissement des aigus (High Freq, 1 à 20 kHz) à l'horizontale, atténuation des aigus à chaque passage dans la boucle (High Shelf, −24 à 0 dB) à la verticale. Plus la taille est petite, plus les passages sont nombreux, donc plus les aigus s'éteignent vite, comme .",
+              "<b>DECAY / FREQUENCY</b> : le temps de déclin de 20 Hz à 20 kHz, calculé avec les filtres exacts de la boucle. Poignée de gauche (rond) : fréquence de transition du grave (Bass Xover, 100 Hz à 2 kHz) à l'horizontale, multiplicateur de déclin du grave (Bass Mult, 0,25x à 4x) à la verticale. Poignée de droite (rond) : fréquence d'amortissement des aigus (High Freq, 1 à 20 kHz) à l'horizontale, atténuation des aigus à chaque passage dans la boucle (High Shelf, −24 à 0 dB) à la verticale. Plus la taille est petite, plus les passages sont nombreux, donc plus les aigus s'éteignent vite, comme dans une vraie pièce.",
               "<b>Triangles</b> : les coupe-bas et coupe-haut, les mêmes que les potards LOW CUT et HIGH CUT ; les zones coupées sont assombries.",
               "Molette sur une poignée : réglage vertical (ou fréquence pour les triangles). Double-clic : valeurs par défaut. Clic droit : MIDI Learn de la fréquence (Maj + clic droit : du multiplicateur ou de l'atténuation).",
               "<b>SPACE & MOTION</b> : le spectre de la reverb en direct (en 1970s, on voit la coupure à 10 kHz)."])
 
 # ---------- 6. MIDI ----------
 f.append(P("6. MIDI et automation", "h1"))
-f += bullets(["Tous les réglages sont automatisables dans le DAW : Mix, Predelay, Decay, Size, Attack, Early Diffusion, Late Diffusion, Mod Rate, Mod Depth, High Cut, Low Cut, Bass Mult, Bass Xover, High Shelf, High Freq, Width, Mode, Color, Power.",
-              "<b>MIDI Learn</b> : clic droit sur un potard, sur la liste des modes, sur une époque, sur l'interrupteur général ou sur une poignée de l'écran &gt; <b>MIDI Learn</b>, puis bougez la pédale d'expression ou le bouton MIDI. Le menu principal (clic droit ailleurs) &gt; <b>MIDI</b> permet d'annuler un apprentissage ou d'effacer toutes les assignations. La ligne d'état affiche MIDI LEARN puis le CC appris.",
-              "Aucun CC n'est assigné par défaut. <b>Clear MIDI</b> retire une assignation, <b>Clear all MIDI assignments</b> les retire toutes. Les assignations sont sauvegardées avec le projet.",
+f += bullets(["Tous les réglages sont automatisables dans le DAW : Mix, Predelay, Decay, Size, Attack, Early Diffusion, Late Diffusion, Mod Rate, Mod Depth, High Cut, Low Cut, Bass Mult, Bass Xover, High Shelf, High Freq, Width, Mode, Color, Power, Duck, Freeze, Predelay Sync.",
+              "<b>MIDI Learn</b> : clic droit sur un potard, sur la liste des modes, sur une époque, sur l'interrupteur général, sur FREEZE ou sur une poignée de l'écran &gt; <b>MIDI Learn</b>, puis bougez la pédale d'expression ou le bouton MIDI. Le menu principal (clic droit ailleurs) &gt; <b>MIDI</b> permet d'annuler un apprentissage ou d'effacer toutes les assignations. La ligne d'état affiche MIDI LEARN puis le CC appris.",
+              "Aucun CC n'est assigné par défaut. <b>Clear MIDI</b> retire une assignation, <b>Clear All MIDI</b> les retire toutes. Les assignations sont sauvegardées avec le projet.",
               "La course réelle de la pédale d'expression est apprise : une pédale qui n'envoie que 2 à 116 atteint quand même 0 et 100 %. PREDELAY, SIZE, MIX, WIDTH et les filtres sont lissés : pas de clic.",
               "Changer de mode ou de couleur en jouant ne coupe rien : la queue de l'ancien mode continue et s'efface en 1,2 s pendant que le nouveau démarre."])
 
 # ---------- 7. Fenêtre ----------
 f.append(P("7. Fenêtre et ligne d'état", "h1"))
-wt = Table([[[P("La fenêtre s'ouvre à la taille par défaut (<b>60 %</b>) et ne peut pas être réduite en dessous. Clic droit &gt; <b>Plugin size</b> : 60 %, 75 % ou 100 % (taille enregistrée avec le projet) ; le coin en bas à droite agrandit jusqu'à 150 % en gardant les proportions. Clic droit &gt; <b>Glow intensity</b> : 25, 50, 75 ou 100 % pour l'intensité des halos (anneaux des potards, LED, courbes, boutons)."),
+wt = Table([[[P("La fenêtre s'ouvre à la taille par défaut (<b>60 %</b>) et ne peut pas être réduite en dessous. Clic droit &gt; <b>Plugin Size</b> : 60 %, 75 % ou 100 % pour cette fenêtre, et <b>Default Size</b> pour toutes les nouvelles fenêtres ; le coin en bas à droite agrandit jusqu'à 150 % en gardant les proportions. Clic droit &gt; <b>Glow Intensity</b> : 25, 50, 75 ou 100 % pour l'intensité des halos (anneaux des potards, LED, courbes, boutons)."),
               P("La <b>barre de presets</b> et la <b>ligne d'état</b> partagent la même pastille. Dès qu'un réglage bouge, la ligne d'état prend sa place avec la valeur en direct ; elle s'efface 2,5 s après le dernier mouvement. Un clic sur la pastille fait revenir la barre de presets. Chaque potard affiche aussi sa valeur dans une pastille au bout de son anneau lumineux.")],
              [img(bars, 66 * mm), P("Au repos (barre de presets) et pendant un réglage (ligne d'état).", "small")]]], colWidths=[W - 70 * mm, 70 * mm])
 wt.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (0, 0), 0)]))
 f.append(wt)
-f.append(P("Souris : glisser verticalement sur un potard (Maj : réglage fin), molette, double-clic pour la valeur par défaut, clic droit pour le MIDI. Clic droit ailleurs : menu principal (presets, mode, époque, <b>Mix lock</b>, <b>Clear reverb tail</b>, MIDI, taille, Glow). <b>Mix lock</b> garde votre réglage de MIX quand vous changez de preset : pratique en insert sur une piste."))
+f.append(P("Souris : glisser verticalement sur un potard (Maj : réglage fin), molette, double-clic pour la valeur par défaut, clic droit pour le MIDI. Clic droit ailleurs : menu principal (presets, mode, époque, <b>Mix Lock</b>, <b>Clear Reverb Tail</b>, MIDI, taille, Glow). <b>Mix Lock</b> garde votre réglage de MIX quand vous changez de preset : pratique en insert sur une piste."))
 
 # ---------- 8. Presets ----------
 f.append(P("8. Presets", "h1"))
-f.append(P("Flèches de la barre de presets, clic sur son nom, clic droit &gt; Factory presets, ou menu de presets du DAW. Un astérisque après le nom signale un preset modifié. <b>Save user preset...</b> et <b>Load user preset...</b> enregistrent et rechargent vos réglages (fichiers .lascaux, dossier Documents/Nine Hands DSP/Lascaux par défaut)."))
+f.append(P("Flèches de la barre de presets, clic sur son nom, clic droit &gt; Factory presets, ou menu de presets du DAW. Un astérisque après le nom signale un preset modifié. <b>Save Preset...</b> et <b>Load Preset...</b> enregistrent et rechargent vos réglages (fichiers .lascaux, dossier Documents/Nine Hands DSP/Lascaux par défaut)."))
 PRESETS = [
  ("Default", "Concert Hall, 1980s, DECAY 2,5 s, SIZE 50 %, PREDELAY 10 ms, MIX 35 %."),
  ("Big Vocal Hall", "Concert Hall 1980s, 3,2 s, grande taille, 28 ms de pré-délai, coupe-bas 120 Hz."),
@@ -246,20 +248,27 @@ PRESETS = [
  ("Neutral Glue", "Chaotic Neutral NOW, 1,4 s, MIX 15 % : liant de mix discret."),
  ("Cathedral", "Cathedral NOW, 9 s, 40 ms de pré-délai."),
  ("Palace", "Palace NOW, 3 s."),
- ("140 Vocal Plate", "140 Steel Plate NOW, 2 s, 30 ms, coupe-bas 200 Hz : la plaque des voix classiques."),
- ("140 Snare Plate", "140 Steel Plate NOW, 1,4 s, coupe-bas 250 Hz."),
- ("250 Dream", "250 Digital 1980s, 4,5 s : sombre et rêveur."),
- ("224 Large Hall", "224 Hall 1970s, 3,4 s : le grand hall de la fin des années 70."),
- ("480 Random Hall", "480 Hall 1980s, 2,8 s, 22 ms, coupe-bas 120 Hz."),
- ("480 Ballad Hall", "480 Hall NOW, 4,2 s, 45 ms : ballades et cordes."),
- ("RMX Drum Ambience", "RMX Ambience 1980s, 0,6 s : épaissit la batterie."),
- ("RMX Nonlin 80s Snare", "RMX Nonlin 1980s, 1,1 s : la caisse claire gatée des années 80."),
- ("M7 Concert Hall", "M7 Hall NOW, 2,9 s, 24 ms : hall haut de gamme naturel."),
- ("M7 Vocal Hall", "M7 Hall NOW, 2,1 s, 35 ms, coupe-bas 180 Hz."),
+ ("Steel Vocal Plate", "Steel Plate NOW, 2 s, 30 ms, coupe-bas 200 Hz : la plaque des voix classiques."),
+ ("Steel Snare Plate", "Steel Plate NOW, 1,4 s, coupe-bas 250 Hz."),
+ ("First Digital Dream", "First Digital 1980s, 4,5 s : sombre et rêveur."),
+ ("Grain Large Hall", "Grain Hall 1970s, 3,4 s : le grand hall de la fin des années 70."),
+ ("Studio Random Hall", "Studio Hall 1980s, 2,8 s, 22 ms, coupe-bas 120 Hz."),
+ ("Studio Ballad Hall", "Studio Hall NOW, 4,2 s, 45 ms : ballades et cordes."),
+ ("Drum Ambience", "Drum Ambience 1980s, 0,6 s : épaissit la batterie."),
+ ("Nonlin 80s Snare", "Drum Nonlin 1980s, 1,1 s : la caisse claire gatée des années 80."),
+ ("Modern Concert Hall", "Modern Hall NOW, 2,9 s, 24 ms : hall haut de gamme naturel."),
+ ("Modern Vocal Hall", "Modern Hall NOW, 2,1 s, 35 ms, coupe-bas 180 Hz."),
  ("Studio Echo Chamber", "Echo Chamber NOW, 1,9 s : chambre d'écho en béton."),
  ("Surf Spring", "Spring Tank NOW, 2,2 s, MIX 35 % : ressort surf."),
  ("70s Lo-Fi Plate", "Plate 1970s, 2,5 s : plaque à 10 kHz de bande."),
  ("Guitar Ambient Wash", "Chorus Space NOW, 14 s, attaque lente, modulation profonde : nappe de guitare."),
+ ("Retro Chamber Vocal", "Retro Chamber 1980s, 1,6 s, 20 ms, coupe-bas 160 Hz : chambre chaude pour la voix."),
+ ("Retro Chamber Short", "Retro Chamber 1970s, 0,45 s : ambiance courte et nette."),
+ ("Retro Hall Strings", "Retro Hall 1980s, 3,6 s, 30 ms : cordes et pianos."),
+ ("Retro Hall Synth Pad", "Retro Hall 1970s, 9 s, modulation profonde : nappes de synthé."),
+ ("Ducked Vocal Hall", "Studio Hall NOW, 2,6 s, DUCK −8 dB : la voix reste devant, la queue remplit les respirations."),
+ ("Ducked Guitar Plate", "Smooth Plate NOW, 2,4 s, DUCK −10 dB : un solo de guitare net."),
+ ("Synced Slap Room", "Smooth Room 1980s, 0,8 s, pré-délai calé sur la double croche (1/16)."),
 ]
 f.append(table([["Preset", "Réglages"]] + [[a, b] for a, b in PRESETS], [38 * mm, W - 38 * mm]))
 
@@ -270,17 +279,20 @@ f += bullets(["En mixage, placez Lascaux sur une piste d'envoi (bus) avec <b>MIX
               "Sur les voix : PREDELAY entre 20 et 40 ms et LOW CUT entre 150 et 250 Hz gardent la voix devant et le bas du mix propre.",
               "Pour une guitare dans Reaper, Lascaux se place après Ampire et Impulse, comme une reverb de studio sur la prise d'ampli. Sur une 7 cordes en Sol ou plus bas, montez LOW CUT (150 à 300 Hz) : la reverb ne brouille pas le grave des riffs.",
               "Pour une nappe ambient : Chorus Space ou Random Space, DECAY 8 à 20 s, ATTACK haut, MOD DEPTH haut, couleur 1980s.",
-              "Pour un son des années 80 : 1980s ou 1970s, modes Dirty, 224 Hall ou RMX Nonlin. Pour un son moderne et invisible : NOW avec Smooth Plate, M7 Hall ou Chaotic Neutral."])
+              "Sur un solo ou une voix chargée, montez <b>DUCK</b> (6 à 12 dB) : la reverb se retire pendant le jeu et s'épanouit dans les silences.",
+              "Pour un son ambient : jouez un accord, appuyez sur <b>FREEZE</b> (ou sur la pédale apprise en MIDI) et jouez par-dessus la nappe tenue.",
+              "Pour une reverb qui respire avec le morceau : clic droit sur PREDELAY &gt; <b>Tempo Sync</b> (1/16 ou 1/8 sur la voix).",
+              "Pour un son des années 80 : 1980s ou 1970s, modes Dirty, Grain Hall, Retro Hall ou Drum Nonlin. Pour un son moderne et invisible : NOW avec Smooth Plate, Modern Hall ou Chaotic Neutral."])
 
 # ---------- 10. Caractéristiques ----------
 f.append(KeepTogether([P("10. Caractéristiques techniques", "h1"), table([
     ["Format", "VST3 (Windows 64 bits, macOS universel), entrée mono ou stéréo, sortie stéréo, latence nulle"],
     ["Moteur", "Réseau de 16 lignes à retard en rétroaction, matrice de Hadamard orthonormée, lignes modulées à interpolation passe-tout, amortissement 3 bandes calculé pour le RT60 exact, passe-tout de diffusion et dispersion dans la boucle, 3 prises de sortie par ligne (densité d'échos x3), décorrélation permanente contre les résonances métalliques ; tous les réglages glissent sans palier (automation sans grésillement)"],
-    ["Modes", "29 : 20 VINTAGE et 9 STUDIO LEGENDS ; changement sans coupure (la queue de l'ancien mode s'efface en 1,2 s)"],
+    ["Modes", "31 : 22 VINTAGE et 9 STUDIO LEGENDS ; changement sans coupure (la queue de l'ancien mode s'efface en 1,2 s) ; même niveau dans tous les modes et toutes les époques (à 0,5 dB près)"],
     ["Couleurs", "1970s (cœur à ~22-24 kHz, bande 10 kHz, 11 bits), 1980s (pleine bande, modulation sombre, 13 bits), NOW (double précision, interpolation passe-tout)"],
-    ["Réglages", "DECAY 0,1 à 100 s, PREDELAY 0 à 500 ms, SIZE, ATTACK, EARLY / LATE DIFF, MOD RATE 0,01 à 10 Hz, MOD DEPTH, LOW CUT / HIGH CUT 12 dB/oct, BASS MULT 0,25x à 4x, BASS XOVER, HIGH SHELF, HIGH FREQ, WIDTH 0 à 150 %, MIX à puissance constante"],
-    ["Mesures", "RT60 à 2,0 s demandées : 2,0 à 2,2 s dans tous les modes et couleurs, identique de 1 à 12 kHz quand l'amortissement est à zéro ; bruit ajouté au repos 83 à 103 dB sous le signal, 66 à 80 dB pendant une automation de SIZE ; niveau de la reverb (MIX 100 %) entre −5 et −8 dB du signal d'entrée selon le mode ; stable à DECAY 100 s et BASS 4x"],
-    ["Processeur", "Environ 3 % d'un cœur à 48 kHz (1,6 % en 1970s) ; aucune allocation ni calcul lourd dans le thread audio"],
+    ["Réglages", "DECAY 0,1 à 100 s, PREDELAY 0 à 500 ms ou calé sur le tempo (1/64 à 1/4), FREEZE, DUCK 0 à −24 dB, SIZE, ATTACK, EARLY / LATE DIFF, MOD RATE 0,01 à 10 Hz, MOD DEPTH, LOW CUT / HIGH CUT 12 dB/oct, BASS MULT 0,25x à 4x, BASS XOVER, HIGH SHELF, HIGH FREQ, WIDTH 0 à 150 %, MIX à puissance constante"],
+    ["Mesures", "RT60 mesuré / réglé : écart moyen de 4 % de 0,3 à 3 s et de SIZE 0 à 100 % (contre 10 % en 1.1), graves et aigus conformes à la courbe de l'écran ; niveau de la reverb identique à 0,5 dB près dans les 31 modes et les 3 époques ; FREEZE : −3 dB en 30 s ; stable à DECAY 100 s, BASS 4x et de 44,1 à 192 kHz"],
+    ["Processeur", "Environ 3,3 % d'un cœur à 48 kHz (1,4 % en 1970s) ; aucune allocation ni calcul lourd dans le thread audio"],
     ["MIDI", "MIDI Learn sur tous les réglages, aucun CC par défaut"],
     ["Interface", "Même gabarit que Timeless : liste des modes, carte du déclin calculée par le moteur, déclin selon la fréquence, spectre, vu-mètres, RT60 mesuré ; 60 / 75 / 100 %, jusqu'à 150 %, jamais sous 60 % ; anti-gel v2 sous Windows"]],
     [30 * mm, W - 30 * mm], header=False)]))
@@ -290,7 +302,7 @@ def deco(c, doc):
     c.setFillColor(DARK); c.rect(0, A4[1] - 6 * mm, A4[0], 6 * mm, stroke=0, fill=1)
     c.setFillColor(ACC); c.rect(0, A4[1] - 6.8 * mm, A4[0], 0.8 * mm, stroke=0, fill=1)
     c.setFont("Pop", 7.5); c.setFillColor(GREY)
-    c.drawString(18 * mm, 10 * mm, "Lascaux (NINE HANDS | DSP) · v" + VERSION)
+    c.drawString(18 * mm, 10 * mm, "Lascaux (Nine Hands DSP) · v" + VERSION)
     c.drawRightString(A4[0] - 18 * mm, 10 * mm, str(doc.page))
     c.restoreState()
 

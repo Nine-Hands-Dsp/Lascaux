@@ -47,7 +47,8 @@ namespace
         { "NOW", "" },           { "80s", "" },
         { "1957", "" },            { "1976", "" },                    { "1978", "" },
         { "1986", "" },       { "1981", "" },         { "1981", "" },
-        { "2007", "" },               { "1956", "" }, { "1961", "" } };
+        { "2007", "" },               { "1956", "" }, { "1961", "" },
+        { "70s", "" },                { "80s", "" } };
 
     String tagFor (int m)
     {
@@ -903,7 +904,8 @@ void Screen::mouseWheelMove (const MouseEvent& e, const MouseWheelDetails& w)
 //==============================================================================
 Meters::Meters (LascauxEditor& e) : ed (e) {}
 
-Rectangle<float> Meters::clearRect() const { const float s = ed.sc(); return { 75 * s, 250 * s, 99 * s, 50 * s }; }
+Rectangle<float> Meters::clearRect() const  { const float s = ed.sc(); return { 126 * s, 250 * s, 48 * s, 50 * s }; }
+Rectangle<float> Meters::freezeRect() const { const float s = ed.sc(); return { 75 * s, 250 * s, 48 * s, 50 * s }; }
 
 void Meters::tick()
 {
@@ -917,6 +919,8 @@ void Meters::tick()
     for (int c = 0; c < 2; ++c) { upd (lvIn[c], hold[c], holdT[c], ed.proc.inPeak[c]); upd (lvOut[c], hold[3 + c], holdT[3 + c], ed.proc.outPeak[c]); }
     upd (lvWet, hold[2], holdT[2], ed.proc.wetPeak);
     clearFlash *= 0.8f;
+    const float fz = ed.proc.freezeActive.load() ? 1.0f : 0.0f;
+    freezeGlow += (fz - freezeGlow) * 0.35f;
     ed.askRepaint (getBoundsInParent());
 }
 
@@ -998,10 +1002,16 @@ void Meters::paint (Graphics& g)
     row (124, "TREBLE" + dot + "8 kHz", secStr (vm::rt60At (8000.0, mode, c, mean)), col::text);
     // pré-délai
     {
-        const float pre = P.pPre->load();
+        const float pre = P.syncedPreMs.load();
+        const int si = (int) P.pSync->load();
         g.setFont (ed.font (2, 6.9f * s).withExtraKerningFactor (0.14f));
         g.setColour (col::dim);
         g.drawText ("PREDELAY", Rectangle<float> (75 * s, 156 * s, 99 * s, 9 * s), Justification::centredLeft, false);
+        if (si > 0)
+        {
+            g.setColour (ed.ink());
+            g.drawText ("SYNC " + LascauxProcessor::syncNames()[si], Rectangle<float> (75 * s, 156 * s, 99 * s, 9 * s), Justification::centredRight, false);
+        }
         const auto br = Rectangle<float> (75 * s, 168 * s, 99 * s, 6 * s);
         g.setColour (col::face); g.fillRoundedRectangle (br, 3 * s);
         g.setColour (Colour (0xff1d232c)); g.drawRoundedRectangle (br, 3 * s, 1.0f);
@@ -1021,9 +1031,40 @@ void Meters::paint (Graphics& g)
         g.setFont (ed.font (1, 9.4f * s));
         g.setColour (col::text);
         g.drawText (wd < 0.5f ? String ("MONO") : "STEREO " + String ((int) std::round (wd)) + " %", Rectangle<float> (75 * s, 214 * s, 99 * s, 14 * s), Justification::centredRight, false);
+        if (P.pDuck->load() > 0.05f)
+        {
+            const float gr = P.duckGr.load();
+            g.setFont (ed.font (2, 6.4f * s).withExtraKerningFactor (0.14f));
+            g.setColour (col::dim);
+            g.drawText ("DUCK", Rectangle<float> (75 * s, 230 * s, 40 * s, 10 * s), Justification::centredLeft, false);
+            const auto br = Rectangle<float> (100 * s, 233 * s, 40 * s, 4 * s);
+            g.setColour (col::face); g.fillRoundedRectangle (br, 2 * s);
+            const float w = br.getWidth() * jlimit (0.0f, 1.0f, gr / 24.0f);
+            if (w > 0.5f) { g.setColour (col::amber); g.fillRoundedRectangle (br.withWidth (w), 2 * s); }
+            g.setFont (ed.font (3, 7.4f * s));
+            g.setColour (col::text);
+            g.drawText ("-" + String (gr, 1), Rectangle<float> (140 * s, 229 * s, 34 * s, 11 * s), Justification::centredRight, false);
+        }
     }
-    // CLEAR
+    // FREEZE (queue tenue) et CLEAR (queue effacée)
     {
+        const bool nl = S.nonlin;
+        const auto fr = freezeRect();
+        g.setColour (col::segBg); g.fillRoundedRectangle (fr, 6 * s);
+        if (freezeGlow > 0.02f)
+        {
+            g.setColour (col::cool.withAlpha (0.20f * freezeGlow * ed.glow())); g.fillRoundedRectangle (fr.expanded (3 * s), 8 * s);
+            g.setColour (Colour (0xff0f1a2a).interpolatedWith (col::cool.withAlpha (0.35f), freezeGlow * 0.35f)); g.fillRoundedRectangle (fr, 6 * s);
+        }
+        g.setColour (freezeGlow > 0.5f ? col::cool : col::segBorder);
+        g.drawRoundedRectangle (fr.reduced (0.5f), 6 * s, 1.0f);
+        g.setFont (ed.font (2, 9.0f * s).withExtraKerningFactor (0.16f));
+        g.setColour (nl ? col::label : (freezeGlow > 0.5f ? Colours::white : col::text));
+        g.drawText ("FREEZE", fr.withTrimmedBottom (14 * s).withTrimmedTop (6 * s), Justification::centred, false);
+        g.setFont (ed.font (2, 5.6f * s).withExtraKerningFactor (0.14f));
+        g.setColour (freezeGlow > 0.5f ? col::cool : col::label);
+        g.drawText (nl ? "N/A" : freezeGlow > 0.5f ? "HOLDING" : "HOLD TAIL", fr.withTrimmedTop (34 * s).withTrimmedBottom (7 * s), Justification::centred, false);
+
         const auto tr = clearRect();
         g.setColour (col::segBg); g.fillRoundedRectangle (tr, 6 * s);
         if (clearFlash > 0.02f)
@@ -1033,10 +1074,10 @@ void Meters::paint (Graphics& g)
         }
         g.setColour (clearFlash > 0.02f ? col::accent : col::segBorder);
         g.drawRoundedRectangle (tr.reduced (0.5f), 6 * s, 1.0f);
-        g.setFont (ed.font (2, 13.0f * s).withExtraKerningFactor (0.2f));
+        g.setFont (ed.font (2, 9.0f * s).withExtraKerningFactor (0.16f));
         g.setColour (col::text);
         g.drawText ("CLEAR", tr.withTrimmedBottom (14 * s).withTrimmedTop (6 * s), Justification::centred, false);
-        g.setFont (ed.font (2, 6.4f * s).withExtraKerningFactor (0.18f));
+        g.setFont (ed.font (2, 5.6f * s).withExtraKerningFactor (0.14f));
         g.setColour (col::label);
         g.drawText ("REVERB TAIL", tr.withTrimmedTop (34 * s).withTrimmedBottom (7 * s), Justification::centred, false);
     }
@@ -1044,8 +1085,18 @@ void Meters::paint (Graphics& g)
 
 void Meters::mouseDown (const MouseEvent& e)
 {
-    if (e.mods.isPopupMenu()) { ed.showMainMenu(); return; }
+    if (e.mods.isPopupMenu())
+    {
+        if (freezeRect().contains (e.position)) { ed.showParamMidiMenu (ed.proc.apvts.getParameter ("freeze"), "Freeze"); return; }
+        ed.showMainMenu(); return;
+    }
     if (clearRect().contains (e.position)) { clearFlash = 1.0f; ed.requestClear(); }
+    if (freezeRect().contains (e.position))
+    {
+        if (vm::spec ((int) ed.proc.pMode->load()).nonlin) { ed.showStatus ("FREEZE  N/A IN NONLIN MODES"); return; }
+        ed.toggleParam ("freeze");
+        ed.showStatus (ed.proc.pFreeze->load() > 0.5f ? "FREEZE  ON" : "FREEZE  OFF");
+    }
 }
 
 //==============================================================================
@@ -1055,7 +1106,7 @@ LascauxEditor::LascauxEditor (LascauxProcessor& p)
     : AudioProcessorEditor (p), proc (p), modes (*this), screen (*this), meters (*this),
       decayKnob (*this, "DECAY"), mixKnob (*this, "MIX"), widthKnob (*this, "WIDTH"), preKnob (*this, "PREDELAY"), sizeKnob (*this, "SIZE"),
       attackKnob (*this, "ATTACK"), earlyKnob (*this, "EARLY DIFF"), lateKnob (*this, "LATE DIFF"), rateKnob (*this, "MOD RATE"),
-      depthKnob (*this, "MOD DEPTH"), loKnob (*this, "LOW CUT"), hiKnob (*this, "HIGH CUT")
+      depthKnob (*this, "MOD DEPTH"), loKnob (*this, "LOW CUT"), hiKnob (*this, "HIGH CUT"), duckKnob (*this, "DUCK")
 {
     fonts.reg  = Typeface::createSystemTypefaceFor (BinaryData::PoppinsRegular_ttf, BinaryData::PoppinsRegular_ttfSize);
     fonts.med  = Typeface::createSystemTypefaceFor (BinaryData::PoppinsMedium_ttf, BinaryData::PoppinsMedium_ttfSize);
@@ -1073,7 +1124,14 @@ LascauxEditor::LascauxEditor (LascauxProcessor& p)
     decayKnob.attach (ap.getParameter ("decay"), false);      decayKnob.format = [] (float v) { return secStr (v); };
     mixKnob.attach (ap.getParameter ("mix"), false);          mixKnob.format = pct;
     widthKnob.attach (ap.getParameter ("width"), false);      widthKnob.format = pct;
-    preKnob.attach (ap.getParameter ("predelay"), false);     preKnob.format = [] (float v) { return v < 10.0f ? String (v, 1) + " ms" : String ((int) std::round (v)) + " ms"; };
+    preKnob.attach (ap.getParameter ("predelay"), false);
+    preKnob.format = [this] (float v)
+    {
+        const int si = (int) proc.pSync->load();
+        if (si > 0) return LascauxProcessor::syncNames()[si] + "  " + String ((int) std::round (proc.syncedPreMs.load())) + " ms";
+        return v < 10.0f ? String (v, 1) + " ms" : String ((int) std::round (v)) + " ms";
+    };
+    duckKnob.attach (ap.getParameter ("duck"), false);        duckKnob.format = [] (float v) { return v < 0.05f ? String ("OFF") : "-" + String (v, 1) + " dB"; };
     sizeKnob.attach (ap.getParameter ("size"), false);        sizeKnob.format = pct;
     attackKnob.attach (ap.getParameter ("attack"), false);    attackKnob.format = pct;
     earlyKnob.attach (ap.getParameter ("earlydiff"), false);  earlyKnob.format = pct;
@@ -1082,7 +1140,7 @@ LascauxEditor::LascauxEditor (LascauxProcessor& p)
     depthKnob.attach (ap.getParameter ("moddepth"), false);   depthKnob.format = pct;
     loKnob.attach (ap.getParameter ("lowcut"), false);        loKnob.format = [] (float v) { return v <= 10.05f ? String ("OFF") : hzStr (v); };
     hiKnob.attach (ap.getParameter ("highcut"), false);       hiKnob.format = [] (float v) { return v >= 19900.0f ? String ("OFF") : hzStr (v); };
-    for (auto* k : { &decayKnob, &mixKnob, &widthKnob, &preKnob, &sizeKnob, &attackKnob, &earlyKnob, &lateKnob, &rateKnob, &depthKnob, &loKnob, &hiKnob })
+    for (auto* k : { &decayKnob, &mixKnob, &widthKnob, &preKnob, &sizeKnob, &attackKnob, &earlyKnob, &lateKnob, &rateKnob, &depthKnob, &loKnob, &hiKnob, &duckKnob })
         addAndMakeVisible (k);
     addAndMakeVisible (pills);
 
@@ -1131,12 +1189,13 @@ void LascauxEditor::resized()
     screen.setBounds (R (206, 47, 554, 310));
     meters.setBounds (R (768, 47, 182, 310));
     decayKnob.setBounds (R (37, 392, 100, 112));
-    mixKnob.setBounds (R (774, 384, 84, 86));
-    widthKnob.setBounds (R (860, 384, 84, 86));
+    mixKnob.setBounds (R (771, 418, 62, 72));
+    duckKnob.setBounds (R (828, 418, 62, 72));
+    widthKnob.setBounds (R (885, 418, 62, 72));
     int i = 0;
     for (auto* k : { &preKnob, &sizeKnob, &attackKnob, &earlyKnob, &lateKnob, &rateKnob, &depthKnob, &loKnob, &hiKnob })
     { k->ringScale = 0.78f; k->setBounds (R (188.0f + 63.4f * (float) i++, 418, 62, 72)); }
-    decayKnob.ringScale = 0.88f; mixKnob.ringScale = 0.80f; widthKnob.ringScale = 0.80f;
+    decayKnob.ringScale = 0.88f; mixKnob.ringScale = 0.78f; widthKnob.ringScale = 0.78f; duckKnob.ringScale = 0.78f;
     pills.setBounds (getLocalBounds());
     pills.toFront (false);
     screen.invalidate();
@@ -1422,12 +1481,28 @@ void LascauxEditor::showParamMidiMenu (RangedAudioParameter* p, const String& tt
     m.addItem (1, "MIDI Learn", true, proc.learnParam.load() == pi);
     if (cc >= 0) m.addItem (2, "Clear MIDI");
     if (proc.learnParam.load() >= 0) m.addItem (3, "Cancel MIDI Learn");
+    const bool isPre = p->paramID == "predelay";
+    if (isPre)
+    {
+        PopupMenu sync;
+        const int cur = (int) proc.pSync->load();
+        const auto& nm = LascauxProcessor::syncNames();
+        for (int i = 0; i < nm.size(); ++i) sync.addItem (200 + i, i == 0 ? String ("Off (Milliseconds)") : nm[i], true, cur == i);
+        m.addSeparator();
+        m.addSubMenu ("Tempo Sync", sync, true, juce::Image(), cur > 0);
+    }
     m.showMenuAsync (menuAt(), [this, pi, alive = Component::SafePointer<Component> (this)] (int r)
     {
         if (alive == nullptr) return;
         if (r == 1) proc.learnParam = pi;
         else if (r == 2) proc.clearMidiFor (pi);
         else if (r == 3) proc.learnParam = -1;
+        else if (r >= 200 && r < 220)
+        {
+            proc.setParam ("presync", (float) (r - 200));
+            proc.presetDirty = true;
+            showStatus (r == 200 ? String ("PREDELAY  MILLISECONDS") : "PREDELAY  SYNC " + LascauxProcessor::syncNames()[r - 200]);
+        }
     });
 }
 
@@ -1495,7 +1570,7 @@ void LascauxEditor::showMainMenu()
         md.addItem (300 + k, vm::spec (k).name, true, (int) proc.pMode->load() == k);
     }
     for (int i = 0; i < 3; ++i) cl.addItem (120 + i, vm::colorName (i), true, (int) proc.pColor->load() == i);
-    midi.addItem (160, "Right-click a knob or button to learn", false, false);
+    midi.addItem (160, "Right-Click A Knob Or Button To Learn", false, false);
     if (proc.learnParam.load() >= 0) midi.addItem (161, "Cancel MIDI Learn");
     midi.addItem (162, "Clear All MIDI");
     static const char* sz[3] = { "60 %", "75 %", "100 %" };
@@ -1644,6 +1719,6 @@ void LascauxEditor::timerCallback()
 
     screen.tick();
     meters.tick();
-    for (auto* k : { &decayKnob, &mixKnob, &widthKnob, &preKnob, &sizeKnob, &attackKnob, &earlyKnob, &lateKnob, &rateKnob, &depthKnob, &loKnob, &hiKnob }) k->tick();
+    for (auto* k : { &decayKnob, &mixKnob, &widthKnob, &preKnob, &sizeKnob, &attackKnob, &earlyKnob, &lateKnob, &rateKnob, &depthKnob, &loKnob, &hiKnob, &duckKnob }) k->tick();
     pills.update();
 }

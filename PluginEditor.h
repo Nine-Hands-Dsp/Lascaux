@@ -153,10 +153,11 @@ namespace LxUi
         void mouseDown (const MouseEvent&) override;
         void tick();
         Rectangle<float> clearRect() const;
+        Rectangle<float> freezeRect() const;
     private:
         LascauxEditor& ed;
         float lvIn[2] { -90, -90 }, lvOut[2] { -90, -90 }, lvWet = -90, hold[5] { -90, -90, -90, -90, -90 }; double holdT[5] {};
-        float clearFlash = 0.0f;
+        float clearFlash = 0.0f, freezeGlow = 0.0f;
     };
 }
 
@@ -197,7 +198,7 @@ public:
     LxUi::Screen screen;
     LxUi::Meters meters;
     nhrack::PillOverlay pills;
-    LxUi::Knob decayKnob, mixKnob, widthKnob, preKnob, sizeKnob, attackKnob, earlyKnob, lateKnob, rateKnob, depthKnob, loKnob, hiKnob;
+    LxUi::Knob decayKnob, mixKnob, widthKnob, preKnob, sizeKnob, attackKnob, earlyKnob, lateKnob, rateKnob, depthKnob, loKnob, hiKnob, duckKnob;
 
 private:
     friend int main();                       // outil de captures (tools/render)

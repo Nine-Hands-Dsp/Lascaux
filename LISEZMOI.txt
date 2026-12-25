@@ -1,4 +1,4 @@
-LASCAUX v1.1.0 (NINE HANDS | DSP) : compiler en local
+LASCAUX v1.2.0 (Nine Hands DSP) : compiler en local
 ======================================================
 
 Ce qu'il faut installer
@@ -35,5 +35,5 @@ Astuces
 - Pour recompiler après une modification : relancez simplement build_windows.bat.
 - Un chemin de dossier très long peut faire échouer la décompression de JUCE sous Windows :
   dans ce cas, déplacez le dossier (par exemple C:\Lascaux).
-- tools\render (Linux) mesure le plugin et exporte les captures ; tools\dsptest et tools\audit mesurent le moteur
+- tools\render (Linux) mesure le plugin et exporte les captures ; tools\dsptest, tools\audit et tools\analyze mesurent le moteur
   (RT60, stabilité, densité, coloration, bruit d'automation) ; tools\manual.py fabrique la notice.

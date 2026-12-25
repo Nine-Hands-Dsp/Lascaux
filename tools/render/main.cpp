@@ -128,6 +128,15 @@ int main()
         for (int k = 0; k < 40; ++k) { feed (p, 0.04, fs, 0.4f, true); ed->timerCallback(); Thread::sleep (12); }
         ed->statusAlpha = 0.0f; ed->statusTime = -10;
         snap (*ed, "Lascaux_apercu_now.png", 1.0f);
+        // FREEZE, DUCK et pré-délai calé sur le tempo
+        p.setParam ("mode", 30); p.setParam ("color", 1); p.setParam ("decay", 3.6f); p.setParam ("duck", 9.0f); p.setParam ("presync", 7);
+        feed (p, 1.0, fs, 0.4f, false);
+        p.setParam ("freeze", 1.0f);
+        for (int k = 0; k < 120; ++k) { feed (p, 0.04, fs, 0.5f, false); ed->timerCallback(); Thread::sleep (15); }
+        ed->statusAlpha = 0.0f; ed->statusTime = -10;
+        snap (*ed, "Lascaux_apercu_freeze.png", 1.0f);
+        snap (*ed, "Lascaux_apercu_freeze_x2.png", 2.0f);
+        p.setParam ("freeze", 0.0f);
     }
     return 0;
 }

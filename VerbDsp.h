@@ -51,6 +51,9 @@ namespace vm
         bool   dirty, chaotic, nonlin, sanct;
         double trim;           // dB
         const char* blurb;
+        bool   nested = false;     // diffusion de boucle à passe-tout imbriqués (déclin court précis, moins métallique)
+        bool   aperture = false;   // filtre d'ouverture des convertisseurs d'époque (couleurs 1970s / 1980s)
+        bool   evenMod = false;    // modulation répartie uniformément sur toutes les lignes
     };
 
     //------------------------------------------------------------------ les modes
@@ -68,7 +71,7 @@ namespace vm
             { "Random Space",    "VINTAGE",     44,  168, 0.25, erHall,      0.30, 120, 6, 0.72, 0.62, 0, 0.0,  modRandom,   1.00, 0.80, 8,   1.00, 0,     0,   0.0, 0.55, false,false,false,false, 0.5, "Late-80s random hall, more diffusion: deep, wide, slow attack" },
             { "Chorus Space",    "VINTAGE",     44,  168, 0.25, erHall,      0.30, 120, 6, 0.72, 0.62, 0, 0.0,  modChorus,   1.25, 0.90, 8,   1.00, 0,     0,   0.0, 0.55, false,false,false,false, 0.5, "Random Space with lush chorused modulation" },
             { "Ambience",        "VINTAGE",     14,   64, 0.25, erAmbience,  1.00, 70,  3, 0.55, 0.50, 0, 0.0,  modRandom,   0.60, 0.70, 16,  1.00, 0,     0,   0.0, 0.05, false,false,false,false, 2.0, "Time-varying early reflections + tail; ATTACK sets early / late" },
-            { "Sanctuary",       "VINTAGE",     30,  120, 0.25, erDiscrete,  0.75, 80,  4, 0.66, 0.60, 0, 0.0,  modEnsemble, 1.10, 0.90, 14,  1.05, 0,     0,   0.0, 0.10, false,false,false,true,  0.0, "70s German digital reverb: discrete reflections, fast build, detuned" },
+            { "Sanctuary",       "VINTAGE",     30,  120, 0.25, erDiscrete,  0.75, 80,  4, 0.66, 0.60, 0, 0.0,  modEnsemble, 1.10, 0.90, 14,  1.05, 0,     0,   0.0, 0.10, false,false,false,true,  0.0, "70s European digital reverb: discrete reflections, fast build, detuned" },
             { "Dirty Hall",      "VINTAGE",     38,  146, 0.22, erHall,      0.50, 95,  5, 0.68, 0.60, 0, 0.0,  modChorus,   1.30, 1.00, 14,  1.05, 0,     0,  -0.5, 0.30, true, false,false,false, 0.0, "Early-80s artifacts: warm, gritty, roughly hewn hall" },
             { "Dirty Plate",     "VINTAGE",     18,   78, 0.30, erPlate,     0.35, 22,  5, 0.74, 0.64, 2, 0.35, modChorus,   1.20, 1.00, 8,   0.90, 0,     0,   1.0, 0.12, true, false,false,false, 1.0, "Old-school digital plate with Dirty artifacts: wide, metallic sheen" },
             { "Smooth Plate",    "VINTAGE",     17,   72, 0.30, erPlate,     0.30, 20,  6, 0.75, 0.66, 1, 0.25, modChorus,   0.70, 0.90, 7,   0.95, 0,     0,   0.5, 0.10, false,false,false,false, 0.0, "Modern, transparent plate: smooth decay at every size" },
@@ -81,19 +84,37 @@ namespace vm
             { "Cathedral",       "VINTAGE",     60,  190, 0.30, erHall,      0.35, 140, 6, 0.70, 0.62, 0, 0.0,  modEnsemble, 0.90, 0.60, 12,  1.10, 0,     0,   0.0, 0.45, false,false,false,false, 0.0, "Big but clear, realistic high-frequency rolloff, ensemble modulation" },
             { "Palace",          "VINTAGE",     26,  132, 0.18, erChamber,   0.55, 85,  6, 0.74, 0.64, 0, 0.0,  modChorus,   0.80, 0.80, 10,  1.00, 0,     0,   0.0, 0.15, false,false,false,false,-0.5, "80s room simulator, denser: open and realistic, room to cathedral" },
             // ---- STUDIO LEGENDS
-            { "140 Steel Plate", "STUDIO LEGENDS",22,  64, 0.45, erPlate,     0.25, 12,  6, 0.78, 0.66, 6, 0.55, modStill,    0.15, 0.50, 5,   0.75, 0,    60,   2.0, 0.04, false,false,false,false, 2.0, "1957 German steel plate: instant dense attack, dispersive shimmer, short lows" },
-            { "250 Digital",     "STUDIO LEGENDS",28,  110, 0.25, erHall,     0.40, 70,  4, 0.66, 0.58, 0, 0.0,  modEnsemble, 1.00, 0.70, 18,  1.05, 12000, 0,  -1.0, 0.15, false,false,false,true,  0.0, "1976 first digital reverb: dark, dense, rich ensemble movement" },
-            { "224 Hall",        "STUDIO LEGENDS",40,  150, 0.22, erHall,     0.50, 100, 4, 0.60, 0.54, 0, 0.0,  modChorus,   1.15, 0.75, 14,  1.05, 0,     0,  -0.5, 0.30, true, false,false,false, 0.0, "1978 American hall: grainy chorused tail, the sound of the late 70s" },
-            { "480 Hall",        "STUDIO LEGENDS",42,  158, 0.22, erHall,     0.45, 105, 5, 0.70, 0.62, 0, 0.0,  modRandom,   0.85, 0.80, 9,   1.00, 0,     0,   0.5, 0.30, false,false,false,false,-0.5, "1986 random hall: polished, wide, the pop and film reference" },
-            { "RMX Ambience",    "STUDIO LEGENDS",10,   52, 0.30, erAmbience, 1.10, 55,  3, 0.58, 0.50, 0, 0.0,  modRandom,   0.50, 0.80, 20,  1.00, 0,    40,   0.5, 0.04, false,false,false,false, 2.5, "1981 British ambience: dense early field that thickens drums and vocals" },
-            { "RMX Nonlin",      "STUDIO LEGENDS",20,   80, 0.30, erNone,     0.00, 0,   4, 0.66, 0.40, 0, 0.0,  modRandom,   0.40, 1.00, 8,   1.00, 0,    50,   1.0, 0.00, false,false,true, false, -0.5, "1981 non-linear program: the 80s gated drum sound, reverse at high ATTACK" },
-            { "M7 Hall",         "STUDIO LEGENDS",46,  166, 0.22, erHall,     0.45, 110, 7, 0.76, 0.66, 0, 0.0,  modRandom,   0.35, 0.60, 11,  1.00, 0,     0,   0.0, 0.25, false,false,false,false,-0.5, "Modern high-end hall: ultra dense, smooth, near-natural decay" },
+            { "Steel Plate",     "STUDIO LEGENDS",22,  64, 0.45, erPlate,     0.25, 12,  6, 0.78, 0.66, 6, 0.55, modStill,    0.15, 0.50, 5,   0.75, 0,    60,   2.0, 0.04, false,false,false,false, 2.0, "Classic steel plate of the 50s: instant dense attack, dispersive shimmer, short lows" },
+            { "First Digital",   "STUDIO LEGENDS",28,  110, 0.25, erHall,     0.40, 70,  4, 0.66, 0.58, 0, 0.0,  modEnsemble, 1.00, 0.70, 18,  1.05, 12000, 0,  -1.0, 0.15, false,false,false,true,  0.0, "The very first digital reverbs (mid-70s): dark, dense, rich ensemble movement" },
+            { "Grain Hall",      "STUDIO LEGENDS",40,  150, 0.22, erHall,     0.50, 100, 4, 0.60, 0.54, 0, 0.0,  modChorus,   1.15, 0.75, 14,  1.05, 0,     0,  -0.5, 0.30, true, false,false,false, 0.0, "Late-70s digital hall: grainy chorused tail, the sound of the late 70s" },
+            { "Studio Hall",     "STUDIO LEGENDS",42,  158, 0.22, erHall,     0.45, 105, 5, 0.70, 0.62, 0, 0.0,  modRandom,   0.85, 0.80, 9,   1.00, 0,     0,   0.5, 0.30, false,false,false,false,-0.5, "Mid-80s random hall: polished, wide, the pop and film reference" },
+            { "Drum Ambience",   "STUDIO LEGENDS",10,   52, 0.30, erAmbience, 1.10, 55,  3, 0.58, 0.50, 0, 0.0,  modRandom,   0.50, 0.80, 20,  1.00, 0,    40,   0.5, 0.04, false,false,false,false, 2.5, "Early-80s ambience: dense early field that thickens drums and vocals" },
+            { "Drum Nonlin",     "STUDIO LEGENDS",20,   80, 0.30, erNone,     0.00, 0,   4, 0.66, 0.40, 0, 0.0,  modRandom,   0.40, 1.00, 8,   1.00, 0,    50,   1.0, 0.00, false,false,true, false, -0.5, "Early-80s non-linear program: the gated drum sound, reverse at high ATTACK" },
+            { "Modern Hall",     "STUDIO LEGENDS",46,  166, 0.22, erChamber,  0.45, 110, 7, 0.76, 0.66, 0, 0.0,  modRandom,   0.35, 0.60, 11,  1.00, 0,     0,   0.0, 0.25, false,false,false,false,-0.5, "Modern high-end hall: ultra dense, smooth, near-natural decay" },
             { "Echo Chamber",    "STUDIO LEGENDS",14,   60, 0.35, erChamber,  0.80, 50,  5, 0.70, 0.60, 0, 0.0,  modStill,    0.12, 0.40, 22,  1.15, 9500,  80,  0.0, 0.08, false,false,false,false, 1.0, "Live concrete echo chamber of the classic studios: speaker, room, mics" },
             { "Spring Tank",     "STUDIO LEGENDS",24,   46, 0.60, erNone,     0.00, 0,   1, 0.40, 0.30, 14,0.66, modChorus,   0.25, 1.60, 30,  0.80, 4800, 140,  1.0, 0.00, false,false,false,false, 0.5, "Spring tank: dispersive chirp and drip, bandwidth of the real springs" },
+            // ---- ajouts 1.2.0 (famille VINTAGE, à la fin du tableau : index des anciens modes inchangés)
+            { "Retro Chamber",   "VINTAGE",     14,   62, 0.25, erChamber,   0.55, 50,  4, 0.66, 0.60, 0, 0.0,  modEnsemble, 0.85, 0.85, 12,  1.00, 0,     0,   0.5, 0.10, false,false,false,false, 0.0, "Late-70s chamber, rebuilt: nested diffusion, lush even modulation, clean short decays", true, true, true },
+            { "Retro Hall",      "VINTAGE",     40,  150, 0.22, erHall,      0.45, 100, 5, 0.66, 0.56, 0, 0.0,  modChorus,   1.00, 0.85, 10,  1.00, 0,     0,   0.5, 0.45, false,false,false,false, 0.0, "Mid-80s concert hall, rebuilt: open and spacious, less metallic, precise decay control", true, true, true },
         };
         return s;
     }
     inline int numModes() { return (int) specs().size(); }
+
+    // égalisation de niveau : écart (dB) de chaque mode et de chaque couleur, mesuré au bruit rose avec les réglages par défaut
+    // (tools/analyze table) ; appliqué au wet pour que changer de mode ou d'époque ne change pas le volume
+    inline double levelTrimDb (int mode, int color)
+    {
+#ifdef LX_CALIBRATE
+        juce::ignoreUnused (mode, color); return 0.0;
+#else
+        static const float t[][3] = {
+#include "LevelTable.inc"
+        };
+        constexpr int n = (int) (sizeof (t) / sizeof (t[0]));
+        return mode >= 0 && mode < n ? (double) t[mode][juce::jlimit (0, 2, color)] : 0.0;
+#endif
+    }
     inline const Spec& spec (int m) { return specs()[(size_t) juce::jlimit (0, numModes() - 1, m)]; }
     inline const char* colorName (int c) { return c == c1970s ? "1970s" : c == c1980s ? "1980s" : "NOW"; }
 
@@ -173,6 +194,7 @@ namespace vm
     struct Allpass
     {
         Delay d; double g = 0.5, lenF = 1.0, step = 0.0, target = 1.0; int left = 0;
+        Allpass* inner = nullptr;     // passe-tout imbriqué dans le retard (structure de Gardner) : reste un passe-tout
         void setLength (double L, bool snap, int steps = 16)
         {
             L = std::round (juce::jlimit (1.0, (double) d.m() - 3.0, L));
@@ -187,6 +209,7 @@ namespace vm
             const int li = (int) lenF;
             if (lenF == (double) li) z = d.at (li - 1);
             else z = d.linear (lenF - 1.0);
+            if (inner != nullptr) z = inner->process (z);
             const double v = x - g * z;
             d.push (v);
             return z + g * v;
@@ -227,6 +250,16 @@ namespace vm
         double process (double x) { z = (1 - a) * x + a * z; return z + gain * (x - z); }
     };
 
+    // longueurs (ms, à SIZE 100 %) des passe-tout de boucle et des passe-tout imbriqués : tirées d'un générateur propre
+    // au mode, pour que l'écran puisse recalculer exactement la longueur effective de la boucle
+    inline void loopApLengths (int mode, double* outerMs, double* innerMs)
+    {
+        Rng ra (4321u + (uint32_t) mode * 131u);
+        for (int i = 0; i < kLines; ++i) { outerMs[i] = 1.2 + 4.6 * ra.uni(); innerMs[i] = 0.35 + 0.95 * ra.uni(); }
+    }
+    // retard de groupe d'un passe-tout du 1er ordre (coefficient a) à la fréquence w (rad / échantillon)
+    inline double ap1Delay (double a, double w) { return (1.0 - a * a) / std::max (1e-9, 1.0 + 2.0 * a * std::cos (w) + a * a); }
+
     //==========================================================================
     //  Cœur de la reverb (tourne à sa propre fréquence : hôte, ou réduite en 1970s)
     //==========================================================================
@@ -247,6 +280,7 @@ namespace vm
             const int lineMax = (int) std::ceil (maxLineSeconds() * 1.12 * maxRate) + 64;
             for (auto& d : line) d.allocate (lineMax);
             for (auto& a : loopAp) a.d.allocate ((int) (0.012 * maxRate) + 8);
+            for (auto& a : nestAp) a.d.allocate ((int) (0.004 * maxRate) + 8);
             for (int c = 0; c < 2; ++c)
             {
                 hist[c].allocate ((int) (1.70 * maxRate));
@@ -274,17 +308,21 @@ namespace vm
             double sum = 0; for (int i = 0; i < kLines; ++i) { baseLen[i] = tmp[i]; sum += tmp[i]; }
             meanLen = sum / kLines;
 
+            loopApLengths (mode, loopApMs, nestApMs);
             for (int i = 0; i < kLines; ++i)
             {
                 line[i].clear ((int) std::ceil (S.maxMs * 0.00112 * fs) + 64);
                 loopAp[i].d.clear ((int) (0.012 * fs) + 8);
-                loopApMs[i] = 1.2 + 4.6 * r.uni();
+                nestAp[i].d.clear ((int) (0.004 * fs) + 8);
+                loopAp[i].inner = S.nested ? &nestAp[i] : nullptr;
+                (void) r.uni();     // garde la suite des tirages identique aux versions précédentes
                 for (auto& a : disp[i]) { a.x1 = a.y1 = 0; a.a = 0; }
                 lpLow[i] = lpHigh[i] = 0.0;
                 curLen[i] = -1.0;
                 lfoPh[i] = r.uni();
                 lfoRate[i] = 0.62 + 0.76 * r.uni();
                 lfoAmp[i] = 0.65 + 0.7 * r.uni();
+                if (S.evenMod) lfoAmp[i] = 0.9 + 0.2 * (double) ((i * 5) % kLines) / (kLines - 1);   // profondeur presque égale sur toutes les lignes
                 rndA[i] = r.bi(); rndB[i] = r.bi(); rndPh[i] = r.uni();
                 outSignL[i] = (i & 1) == 0 ? ((i & 2) ? -1.0 : 1.0) : ((i % 3) == 0 ? 0.35 : -0.35);
                 outSignR[i] = (i & 1) == 1 ? ((i & 4) ? -1.0 : 1.0) : ((i % 3) == 1 ? 0.35 : -0.35);
@@ -376,9 +414,11 @@ namespace vm
             ctlInit = false;
             erPh = 0.0;
             jitter = Rng (77u + (uint32_t) mode);
+            freezeAmt = freezeT;
         }
 
         void setControls (const Controls& c) { ctl = c; }
+        void setFreeze (bool on) { freezeT = on ? 1.0 : 0.0; }
 
         // un échantillon stéréo à la fréquence du cœur
         void process (double inL, double inR, double& outL, double& outR)
@@ -542,13 +582,14 @@ namespace vm
                     modHold[i] = md;
                 }
                 const double d = juce::jlimit (2.0, (double) line[i].m() - 4.0, curLen[i] + modHold[i]);
-                if (cubic && std::abs (tgtLen[i] - curLen[i]) > 0.5)
+                const bool lossless = cubic || freezeAmt > 0.5;    // FREEZE : interpolation sans perte quelle que soit l'époque (sinon la boucle s'éteint)
+                if (lossless && std::abs (tgtLen[i] - curLen[i]) > 0.5)
                 {
                     // SIZE en mouvement rapide : cubique (le passe-tout ferait des transitoires à chaque échantillon franchi) ;
                     // l'état du passe-tout suit, pour reprendre sans saut quand la taille se pose
                     y[i] = line[i].hermite (d); apY[i] = y[i];
                 }
-                else if (cubic)
+                else if (lossless)
                 {
                     // NOW : interpolation passe-tout (Thiran 1er ordre, fraction dans [0,5 ; 1,5[) : gain exactement 1 à toutes
                     // les fréquences, donc aucune perte d'aigus cumulée à chaque passage dans la boucle
@@ -557,7 +598,7 @@ namespace vm
                     const double v = a * line[i].at (di) + line[i].at (di + 1) - a * apY[i];
                     apY[i] = v; y[i] = v;
                 }
-                else y[i] = line[i].linear (d);       // 1970s / 1980s / Dirty : interpolation linéaire (le grain sombre d'époque)
+                else { y[i] = line[i].linear (d); apY[i] = y[i]; }   // 1970s / 1980s / Dirty : interpolation linéaire (le grain sombre d'époque)
             }
 
             // sortie stéréo : fin de chaque ligne + deux prises internes (densité d'échos ×3, sans toucher au déclin)
@@ -578,7 +619,7 @@ namespace vm
                 x = gLow[i] * lpLow[i] + gMid[i] * (x - lpLow[i]);
                 lpHigh[i] += (x - lpHigh[i]) * cHigh;
                 x = lpHigh[i] + gHigh[i] * (x - lpHigh[i]);
-                if (apG > 0.0) x = loopAp[i].process (x);
+                x = loopAp[i].process (x);      // toujours traité : à diffusion nulle c'est un simple retard (pas de saut de longueur)
                 for (int k = 0; k < nDisp; ++k) x = disp[i][(size_t) k].process (x);
                 if (S.chaotic) x = softSat (x);
                 y[i] = x;
@@ -596,7 +637,7 @@ namespace vm
             for (int i = 0; i < kLines; ++i)
             {
                 double v = y[i] * 0.25 + ((i & 1) == 0 ? injL : injR) * injSign[i] * injGain;
-                if (qBits > 0) v = mantissaTrunc (v, qBits);
+                if (qBits > 0 && freezeAmt < 0.5) v = mantissaTrunc (v, qBits);   // en FREEZE : pas de troncature (elle viderait la boucle)
                 line[i].push (v);
             }
         }
@@ -616,31 +657,17 @@ namespace vm
             microSmp = 0.00018 * fs;
             lenGlide = 1.0 - std::exp (-1.0 / (0.09 * fs));
 
-            // RT60 exact par bande pour chaque ligne (longueur courante)
-            const double T = std::max (0.05, c.decay);
-            const double Tlow = T * juce::jlimit (0.1, 6.0, c.bassMult * S.bassTilt);
-            const double meanSmp = meanLen * sizeF * fs;
-            for (int i = 0; i < kLines; ++i)
-            {
-                const double L = std::max (1.0, curLen[i]);
-                const double sec = L / fs;
-                gMidT[i] = std::pow (10.0, -3.0 * sec / T);
-                gLowT[i] = std::pow (10.0, -3.0 * sec / Tlow);
-                // HIGH SHELF : atténuation par passage (ramenée à la longueur de la ligne) + absorption propre du mode
-                const double perPass = c.highShelf * (L / meanSmp);
-                const double air = -S.hfAir * sec * (c.highFreq < 8000.0 ? 1.0 : 8000.0 / c.highFreq);
-                gHighT[i] = std::pow (10.0, (perPass + air) / 20.0);
-            }
-            cLow  = 1.0 - std::exp (-2.0 * kPi * juce::jlimit (20.0, 0.45 * fs, c.bassXover) / fs);
-            cHigh = 1.0 - std::exp (-2.0 * kPi * juce::jlimit (200.0, 0.45 * fs, c.highFreq) / fs);
-
-            // diffusion
+            // diffusion (avant le RT60 : les passe-tout de la boucle allongent le tour de boucle)
             apG = S.loopAp * juce::jlimit (0.0, 1.0, c.lateDiff);
             const double apScale = std::sqrt (sizeF);
+            const double w1k = 2.0 * kPi * 1000.0 / fs;
+            const double dispD = nDisp * ap1Delay (-S.dispG, w1k);
             for (int i = 0; i < kLines; ++i)
             {
                 loopAp[i].g = apG;
                 loopAp[i].setLength (loopApMs[i] * 0.001 * fs * apScale, ! ctlInit);
+                nestAp[i].g = 0.42 + 0.18 * juce::jlimit (0.0, 1.0, c.lateDiff);
+                nestAp[i].setLength (nestApMs[i] * 0.001 * fs * apScale, ! ctlInit);
                 for (int k = 0; k < nDisp; ++k) disp[i][(size_t) k].a = -S.dispG;
             }
             const double gIn = S.inDiffMax * juce::jlimit (0.0, 1.0, c.lateDiff);
@@ -650,6 +677,38 @@ namespace vm
                 for (int k = 0; k < 6; ++k) { inAp[ch][k].g = gIn * (k < 2 ? 1.0 : 0.85); inAp[ch][k].setLength (inApMs[ch][k] * 0.001 * fs * apScale, ! ctlInit); }
                 for (int k = 0; k < 4; ++k) { erAp[ch][k].g = gEr; erAp[ch][k].setLength (erApMs[ch][k] * 0.001 * fs * apScale, ! ctlInit); }
             }
+
+            // RT60 exact par bande pour chaque ligne : longueur effective du tour = ligne + passe-tout de boucle (+ imbriqué) + dispersion
+            const double T = std::max (0.05, c.decay);
+            const double Tlow = T * juce::jlimit (0.1, 6.0, c.bassMult * S.bassTilt);
+            double effSum = 0.0, eff[kLines];
+            for (int i = 0; i < kLines; ++i)
+            {
+                eff[i] = std::max (1.0, curLen[i]) + loopAp[i].target + (S.nested ? nestAp[i].target : 0.0) + dispD;
+                effSum += eff[i];
+            }
+            const double meanSmp = effSum / kLines;
+            // FREEZE : la boucle devient presque sans perte (≈ 10 min de déclin) et l'entrée se ferme, en fondu de 25 ms
+            freezeAmt += juce::jlimit (-16.0 / (0.025 * fs), 16.0 / (0.025 * fs), freezeT - freezeAmt);
+            const double fz = S.nonlin ? 0.0 : freezeAmt;
+            for (int i = 0; i < kLines; ++i)
+            {
+                const double L = eff[i];
+                const double sec = L / fs;
+                gMidT[i] = std::pow (10.0, -3.0 * sec / T);
+                gLowT[i] = std::pow (10.0, -3.0 * sec / Tlow);
+                // HIGH SHELF : atténuation par passage (ramenée à la longueur du tour) + absorption propre du mode
+                const double perPass = c.highShelf * (L / meanSmp);
+                const double air = -S.hfAir * sec * (c.highFreq < 8000.0 ? 1.0 : 8000.0 / c.highFreq);
+                gHighT[i] = std::pow (10.0, (perPass + air) / 20.0);
+                if (fz > 0.0)
+                {
+                    const double hold = std::pow (10.0, -3.0 * sec / 600.0);
+                    gMidT[i] += (hold - gMidT[i]) * fz; gLowT[i] += (hold - gLowT[i]) * fz; gHighT[i] += (1.0 - gHighT[i]) * fz;
+                }
+            }
+            cLow  = 1.0 - std::exp (-2.0 * kPi * juce::jlimit (20.0, 0.45 * fs, c.bassXover) / fs);
+            cHigh = 1.0 - std::exp (-2.0 * kPi * juce::jlimit (200.0, 0.45 * fs, c.highFreq) / fs);
 
             // modulation
             modRateHz = juce::jlimit (0.01, 12.0, c.modRate) * S.modRate;
@@ -663,7 +722,8 @@ namespace vm
             erRate = 0.27 / fs;
             erLevelT = S.erGain * (1.0 - 0.8 * a);
             lateLevelT = S.er == erAmbience ? (0.15 + 0.85 * a) : 1.0;
-            smearSpan = juce::jlimit (0.0, (double) hist[0].m() - 8.0, a * S.build * (0.4 + 0.6 * sizeF) * fs);
+            // montée étalée limitée à 40 % du DECAY : un déclin court reste court, même avec beaucoup d'ATTACK
+            smearSpan = juce::jlimit (0.0, (double) hist[0].m() - 8.0, std::min (a * S.build * (0.4 + 0.6 * sizeF), 0.4 * T) * fs);
             if (! ctlInit) smearSpanCur = smearSpan;
 
             // non linéaire : longueur = DECAY (0,03 à 1,6 s), densité = SIZE, enveloppe = ATTACK
@@ -700,6 +760,13 @@ namespace vm
             // niveaux : énergie d'injection compensée (le niveau du wet suit à peu près le DECAY, sans exploser)
             double gm = 0; for (int i = 0; i < kLines; ++i) gm += gMidT[i] * gMidT[i]; gm /= kLines;
             injGainT = 0.5 * std::sqrt (std::max (0.02, 1.0 - gm)) * std::pow (std::max (0.1, T), 0.25);
+            if (fz > 0.0)
+            {
+                // l'énergie d'injection a été calculée sur les gains de FREEZE : on reprend celle du déclin réglé, puis on ferme l'entrée
+                double gm0 = 0; for (int i = 0; i < kLines; ++i) { const double g0 = std::pow (10.0, -3.0 * (eff[i] / fs) / T); gm0 += g0 * g0; } gm0 /= kLines;
+                injGainT = 0.5 * std::sqrt (std::max (0.02, 1.0 - gm0)) * std::pow (std::max (0.1, T), 0.25) * (1.0 - fz);
+                erLevelT *= 1.0 - fz;
+            }
             // tous les gains glissent en rampe sur les 16 échantillons suivants : DECAY, ATTACK et SIZE s'automatisent sans paliers
             const double inv = 1.0 / 16.0;
             for (int i = 0; i < kLines; ++i)
@@ -721,7 +788,9 @@ namespace vm
         bool ctlInit = false;
 
         Delay line[kLines];
-        Allpass loopAp[kLines];
+        Allpass loopAp[kLines], nestAp[kLines];
+        double nestApMs[kLines] {};
+        double freezeT = 0.0, freezeAmt = 0.0;
         std::array<Ap1, 16> disp[kLines];
         double loopApMs[kLines] {}, baseLen[kLines] {}, tgtLen[kLines] {}, curLen[kLines] {};
         double gLow[kLines] {}, gMid[kLines] {}, gHigh[kLines] {}, lpLow[kLines] {}, lpHigh[kLines] {};
@@ -791,11 +860,45 @@ namespace vm
             core.configure (mode, color, decim ? fsHost / D : fsHost);
             std::memset (zDown, 0, sizeof (zDown)); std::memset (zUp, 0, sizeof (zUp));
             phase = 0; hold[0] = hold[1] = 0;
+            aperture = spec (mode).aperture && color != cNow;
+            levelG = std::pow (10.0, levelTrimDb (mode, color) / 20.0);
+            // fréquence du plateau toujours sous Nyquist (l'écran calcule la réponse impulsionnelle à 12 kHz)
+            for (auto& b : apert) b.highShelf (std::min (color == c1970s ? 7000.0 : 11000.0, 0.42 * fsHost), fsHost, color == c1970s ? 3.0 : 2.2);
         }
 
         void setControls (const Controls& c) { core.setControls (c); }
+        void setFreeze (bool on) { core.setFreeze (on); }
 
         void process (double inL, double inR, double& outL, double& outR)
+        {
+            processRaw (inL, inR, outL, outR);
+            if (aperture) { outL = apert[0].process (outL); outR = apert[1].process (outR); }
+            outL *= levelG; outR *= levelG;
+        }
+
+        int mode() const { return curMode; }
+        int color() const { return curColor; }
+
+    private:
+        // filtre d'ouverture (aperture) : plateau d'aigus fixe qui compense la perte du bloqueur d'ordre zéro des convertisseurs
+        // d'époque (sinus cardinal) ; 1970s : +3 dB vers 7 kHz (cœur à ~24 kHz), 1980s : +2,2 dB vers 11 kHz
+        struct Biquad
+        {
+            double b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0, z1 = 0, z2 = 0;
+            void highShelf (double fc, double fs, double dB)
+            {
+                const double A = std::pow (10.0, dB / 40.0), w = 2.0 * kPi * fc / fs, cw = std::cos (w), al = std::sin (w) / std::sqrt (2.0);
+                const double sa = 2.0 * std::sqrt (A) * al, a0 = (A + 1) - (A - 1) * cw + sa;
+                b0 = A * ((A + 1) + (A - 1) * cw + sa) / a0; b1 = -2 * A * ((A - 1) + (A + 1) * cw) / a0; b2 = A * ((A + 1) + (A - 1) * cw - sa) / a0;
+                a1 = 2 * ((A - 1) - (A + 1) * cw) / a0; a2 = ((A + 1) - (A - 1) * cw - sa) / a0; z1 = z2 = 0;
+            }
+            double process (double x) { const double y = b0 * x + z1; z1 = b1 * x - a1 * y + z2; z2 = b2 * x - a2 * y; return y; }
+        };
+        Biquad apert[2];
+        bool aperture = false;
+        double levelG = 1.0;
+
+        void processRaw (double inL, double inR, double& outL, double& outR)
         {
             if (! decim) { core.process (inL, inR, outL, outR); return; }
             const double dl = biquads (zDown[0], inL), dr = biquads (zDown[1], inR);
@@ -810,10 +913,6 @@ namespace vm
             outR = biquads (zUp[1], yr);
         }
 
-        int mode() const { return curMode; }
-        int color() const { return curColor; }
-
-    private:
         static constexpr int kMaxBq = 12;
         double biquads (double (*z)[2], double x)
         {
@@ -844,7 +943,11 @@ namespace vm
         const double sizeF = S.sizeLo + (1.0 - S.sizeLo) * juce::jlimit (0.0, 1.0, size);
         double s = 0; Rng r (1234u + (uint32_t) mode * 97u);
         for (int i = 0; i < kLines; ++i) { const double t = (double) i / (kLines - 1); s += S.minMs * std::pow (S.maxMs / S.minMs, t) * (1.0 + 0.035 * r.bi()) * 0.001; }
-        return s / kLines * sizeF;
+        // longueur EFFECTIVE du tour de boucle (comme le moteur) : + passe-tout de boucle (+ imbriqué) + dispersion
+        double oMs[kLines], iMs[kLines]; loopApLengths (mode, oMs, iMs);
+        double ap = 0; for (int i = 0; i < kLines; ++i) ap += oMs[i] + (S.nested ? iMs[i] : 0.0);
+        const double disp = juce::jlimit (0, 16, S.disp) * ap1Delay (-S.dispG, 2.0 * kPi * 1000.0 / 48000.0) / 48000.0;
+        return s / kLines * sizeF + ap / kLines * 0.001 * std::sqrt (sizeF) + disp;
     }
 
     inline double rt60At (double f, int mode, const Controls& c, double meanSec, double fs = 48000.0)

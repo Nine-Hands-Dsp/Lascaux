@@ -1,5 +1,19 @@
 # Lascaux - historique des modifications
 
+## 1.2.0 (25 déc. 2026)
+- Temps de déclin juste : le RT60 mesuré suit le réglage (écart moyen de 4 %, contre 10 % avant ; rooms, chambers et Echo Chamber ne sonnent plus plus longs que réglé). Les valeurs de l'écran (RT60 1 kHz, graves, aigus, courbe DECAY / FREQUENCY) correspondent maintenant au son.
+- Déclins courts : avec beaucoup d'ATTACK, un DECAY court reste court.
+- Même volume dans tous les modes et toutes les époques (écart ramené de 4 dB à 0,5 dB) : changer de mode ou passer de 1970s à NOW ne fait plus sauter le niveau.
+- Deux nouveaux modes VINTAGE : Retro Chamber (chambre de la fin des années 70) et Retro Hall (hall du milieu des années 80), avec la brillance des convertisseurs d'époque en 1970s et 1980s.
+- Modern Hall plus dense dès les premières réflexions.
+- FREEZE : bouton à côté de CLEAR qui tient la queue indéfiniment pour jouer par-dessus (MIDI Learn par clic droit), dans toutes les époques.
+- DUCK : nouveau potard dans OUTPUT, la reverb s'efface sous le son direct (jusqu'à -24 dB) et revient dans les silences ; réduction affichée en direct.
+- PREDELAY calé sur le tempo : clic droit sur PREDELAY > Tempo Sync (1/64 à 1/4, triolets et pointées).
+- LATE DIFF à zéro : plus de petit saut dans la queue quand on passe par 0 %.
+- 7 nouveaux presets (Retro Chamber, Retro Hall, DUCK, pré-délai synchronisé).
+- Noms de modes et de presets renommés : Steel Plate, First Digital, Grain Hall, Studio Hall, Drum Ambience, Drum Nonlin, Modern Hall (les projets existants gardent leur mode).
+- Menus : une majuscule à chaque mot (Plugin Size, Default Size, Save Preset..., Cancel MIDI Learn...).
+
 ## 1.1.6 (25 déc. 2026)
 - Barre de presets : les flèches ◀ ▶ restent toujours affichées, même pendant un réglage, et un clic agit aussi à ce moment-là.
 - Le menu des presets s'ouvre centré sur la barre.

@@ -5,10 +5,9 @@
 #include "VerbDsp.h"
 
 //==============================================================================
-//  Lascaux (NINE HANDS | DSP) : reverb algorithmique de studio, dans l'esprit de
-// (modes, couleurs 1970s / 1980s / NOW, réglages), avec en
-//  plus les reverbs légendaires des grands studios (plaque 140, 250, 224, 480,
-//M7, chambre d'écho, ressort)
+//  Lascaux (Nine Hands DSP) : reverb algorithmique de studio (modes, couleurs 1970s / 1980s / NOW),
+//  avec en plus les reverbs de légende des grands studios (plaque, premières reverbs numériques, halls,
+//  ambiances, non linéaire, chambre d'écho, ressort)
 //==============================================================================
 class LascauxProcessor : public juce::AudioProcessor, private juce::Timer
 {
@@ -46,12 +45,18 @@ public:
     std::atomic<float> *pMix = nullptr, *pPre = nullptr, *pDecay = nullptr, *pSize = nullptr, *pAttack = nullptr,
                        *pEarly = nullptr, *pLate = nullptr, *pRate = nullptr, *pDepth = nullptr,
                        *pHiCut = nullptr, *pLoCut = nullptr, *pBassMult = nullptr, *pBassX = nullptr,
-                       *pHiShelf = nullptr, *pHiFreq = nullptr, *pWidth = nullptr, *pMode = nullptr, *pColor = nullptr, *pPower = nullptr;
+                       *pHiShelf = nullptr, *pHiFreq = nullptr, *pWidth = nullptr, *pMode = nullptr, *pColor = nullptr, *pPower = nullptr,
+                       *pDuck = nullptr, *pFreeze = nullptr, *pSync = nullptr;
+    static const juce::StringArray& syncNames();
+    static double syncBeats (int idx);
 
     vm::Controls currentControls() const;
 
     //------------------------------------------------------------------ mesures (thread audio -> interface)
     std::atomic<float> wetRms { 0.0f };
+    std::atomic<float> duckGr { 0.0f };          // réduction du DUCK (dB) pour l'interface
+    std::atomic<float> syncedPreMs { 10.0f };    // pré-délai réellement appliqué (ms), calé sur le tempo ou non
+    std::atomic<bool>  freezeActive { false };
     std::atomic<float> inPeak[2] { { 0.0f }, { 0.0f } }, outPeak[2] { { 0.0f }, { 0.0f } }, wetPeak { 0.0f };   // crêtes depuis la dernière lecture
     std::atomic<bool> clearRequest { false };      // bouton CLEAR : coupe la queue en 15 ms puis repart à vide
     static constexpr int kScopeSize = 4096;
@@ -104,6 +109,7 @@ private:
     int prePos = 0;
     double sPre = 0.0, sMix = 0.3, sWidth = 1.0, sLo = 20.0, sHi = 20000.0, sPow = 1.0, clearGain = 1.0;
     int clearState = 0;
+    double duckEnv = 0.0, duckG = 1.0, bpm = 120.0;
     vm::Svf loF[2], hiF[2];
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (LascauxProcessor)
