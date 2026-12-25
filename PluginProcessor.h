@@ -65,7 +65,7 @@ public:
     std::atomic<int> scopeWrite { 0 };
 
     //------------------------------------------------------------------ réglages d'interface (enregistrés avec le projet)
-    NineHandsSize::OwnSize ownSize;          // taille choisie pour cette fenêtre, enregistrée avec le projet
+    NineHandsSize::OwnSize ownSize;          // taille choisie pour cette fenêtre, le temps de la session
     std::atomic<int> glowIdx { 3 };       // 25 / 50 / 75 / 100 %
     std::atomic<bool> mixLock { false };  // les presets ne touchent plus au MIX
     std::atomic<int> currentPreset { 0 };
